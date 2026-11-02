@@ -15,13 +15,15 @@
   "metadata": {
     "version": "0.13.0",
     "license": "MIT",
-    "description": "Tree-sitter grammar for GNU Awk 5.4.1.",
-    "links": { "repository": "https://github.com/konomanoasa/tree-sitter-awk" }
+    "description": "Tree-sitter grammar for GNU Awk.",
+    "links": {
+      "repository": "https://github.com/konomanoasa/tree-sitter-awk"
+    }
   },
   "bindings": {
     "c": false,
     "go": false,
-    "node": false,
+    "node": true,
     "python": true,
     "rust": true,
     "swift": false

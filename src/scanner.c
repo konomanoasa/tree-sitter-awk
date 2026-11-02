@@ -732,7 +732,6 @@ static bool regex_role(Scanner *scanner, Reader reader, const bool *valid) {
     enter_role(&next, role);
     *regexp = next;
   } else {
-    // Recovery must track host delimiters in rejected source.
     role = ERROR_SENTINEL;
   }
   regexp->unit_left = length;

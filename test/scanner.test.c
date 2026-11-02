@@ -1,33 +1,9 @@
-#include "../src/scanner.c"
 
 #include <assert.h>
 #include <stdio.h>
+#include <stdlib.h>
 
-enum {
-  SCANNER_LIFECYCLE_ITERATIONS = 1024,
-  DESERIALIZATION_POISON_BYTE = 0xff,
-};
-
-#ifdef TREE_SITTER_REUSE_ALLOCATOR
-static size_t live_allocations;
-
-static void *reuse_calloc(size_t count, size_t size) {
-  void *result = calloc(count, size);
-  if (result != NULL) ++live_allocations;
-  return result;
-}
-
-static void reuse_free(void *allocation) {
-  if (allocation != NULL) {
-    assert(live_allocations > 0);
-    --live_allocations;
-  }
-  free(allocation);
-}
-
-void *(*ts_current_calloc)(size_t, size_t) = reuse_calloc;
-void (*ts_current_free)(void *) = reuse_free;
-#endif
+#include "../src/tree_sitter/parser.h"
 
 typedef struct {
   TSLexer lexer;
@@ -75,6 +51,34 @@ static void restore_position(Input *input) {
     ? (unsigned char)input->source[input->position]
     : 0;
 }
+
+#include "../src/scanner.c"
+
+enum {
+  SCANNER_LIFECYCLE_ITERATIONS = 1024,
+  DESERIALIZATION_POISON_BYTE = 0xff,
+};
+
+#ifdef TREE_SITTER_REUSE_ALLOCATOR
+static size_t live_allocations;
+
+static void *reuse_calloc(size_t count, size_t size) {
+  void *result = calloc(count, size);
+  if (result != NULL) ++live_allocations;
+  return result;
+}
+
+static void reuse_free(void *allocation) {
+  if (allocation != NULL) {
+    assert(live_allocations > 0);
+    --live_allocations;
+  }
+  free(allocation);
+}
+
+void *(*ts_current_calloc)(size_t, size_t) = reuse_calloc;
+void (*ts_current_free)(void *) = reuse_free;
+#endif
 
 static unsigned save(Scanner *scanner, char *buffer) {
   unsigned length = tree_sitter_awk_external_scanner_serialize(scanner, buffer);
