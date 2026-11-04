@@ -1,6 +1,6 @@
 [project]
 name = "konomanoasa-tree-sitter-awk"
-version = "0.14.1"
+version = "0.15.0"
 description = "Tree-sitter grammar for GNU Awk."
 readme = "README.md"
 license = "MIT"
