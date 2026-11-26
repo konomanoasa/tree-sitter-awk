@@ -6,7 +6,7 @@
 [![PyPI](https://img.shields.io/pypi/v/konomanoasa-tree-sitter-awk)](https://pypi.org/project/konomanoasa-tree-sitter-awk/)
 
 [Tree-sitter](https://tree-sitter.github.io/tree-sitter/) grammar for
-GNU Awk 5.4.1.
+GNU Awk 5.4.2.
 
 ## Installation
 
