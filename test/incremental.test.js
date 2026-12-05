@@ -500,3 +500,37 @@ for (const { name, source } of sourcePreservationCases) {
     ]);
   });
 }
+
+test("awk: field and getline edits reclassify the complete number", () => {
+  for (const prefix of ["{print $", "{getline x < "]) {
+    for (const { before, after, offset, removed, inserted } of [
+      { before: "077", after: "078", offset: 2, removed: "7", inserted: "8" },
+      {
+        before: "0755",
+        after: "0755e2",
+        offset: 4,
+        removed: "",
+        inserted: "e2",
+      },
+      { before: "0x12", after: "012", offset: 1, removed: "x", inserted: "" },
+      {
+        before: "0x1p2",
+        after: "0x1.fp2",
+        offset: 3,
+        removed: "",
+        inserted: ".f",
+      },
+      { before: "1E2", after: "1E-2", offset: 2, removed: "", inserted: "-" },
+    ]) {
+      const initial = `${prefix}${before}}`;
+      const final = `${prefix}${after}}`;
+      const byte = prefix.length + offset;
+      edited(initial, final, [
+        { byte, deleteBytes: removed.length, insert: inserted },
+      ]);
+      edited(final, initial, [
+        { byte, deleteBytes: inserted.length, insert: removed },
+      ]);
+    }
+  }
+});

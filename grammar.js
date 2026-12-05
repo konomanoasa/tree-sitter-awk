@@ -128,6 +128,13 @@ export const externalTokens = [
   "divide",
   "divide_assign",
   "number_boundary",
+  "number_prefix",
+  "number_integer",
+  "number_point",
+  "number_fraction",
+  "number_marker",
+  "number_sign",
+  "number_exponent",
   "else_mark",
   "if_end",
   "subscript_link",
@@ -156,7 +163,13 @@ export const externalTokens = [
   "error_sentinel",
 ];
 
-const commaList = (item) => seq(item, repeat(seq(",", repeat("\n"), item)));
+const commaTail = (item) => seq(",", repeat("\n"), item);
+const commaList = (item, tail = commaTail(item)) => seq(item, repeat(tail));
+const indexItem = ($) => field("index", $._expression);
+const callArgument = ($) =>
+  field("argument", choice($._expression, $.typed_regexp));
+const outputArgument = ($) => field("argument", $._output_expression);
+const parenthesizedArgument = ($) => field("argument", $._expression);
 const operatorLayout = ($) =>
   seq(
     repeat(choice("\n", $._operator_space)),
@@ -174,7 +187,7 @@ const subscriptExpression = (list) => ($) =>
     field("subscript", list($)),
   );
 const subscriptList = ($, closing) =>
-  seq("[", commaList(field("index", $._expression)), closing);
+  seq("[", commaList(indexItem($), $._index_tail), closing);
 
 const directive = (name, operand) => ($) =>
   seq("@", name, operand($), choice(";", "\n", $._end_of_input));
@@ -288,7 +301,7 @@ const statementAliases = ($, names, ending) =>
 
 const caseValue = ($) =>
   choice(
-    $._numeric_literal,
+    $.number,
     alias($._signed_number, $.unary_expression),
     $.string,
     $.localized_string,
@@ -307,7 +320,7 @@ const lastClauseBody = ($) =>
   field("body", alias($._clause_body_last, $.statement_list));
 
 const plainPrimaries = ($) => [
-  $._numeric_literal,
+  $.number,
   $.string,
   $.localized_string,
   $.regexp,
@@ -391,6 +404,19 @@ const sharedRules = {
 function contextRules(context, output) {
   const ref = ($, name) => $[`_${context}_${name}`];
   const named = ($, name, type) => alias(ref($, name), $[type]);
+  const membership = ($) =>
+    named($, "membership_operation", "membership_expression");
+  const typedMatch = ($) =>
+    named($, "typed_match_operation", "binary_expression");
+  const matchOperation = ($, right) =>
+    prec(
+      1,
+      seq(
+        field("left", ref($, "match_left")),
+        field("operator", choice("~", "!~")),
+        field("right", right),
+      ),
+    );
   const pipe = ($, source) =>
     seq(
       field("source", source),
@@ -463,13 +489,15 @@ function contextRules(context, output) {
         "in",
         field("array", $._array_reference),
       ),
-    match: level(ref, "match", "compare", "binary_expression"),
-    match_operation: ($) =>
-      seq(
-        field("left", ref($, "match")),
-        field("operator", choice("~", "!~")),
-        field("right", choice(ref($, "compare"), $.typed_regexp)),
+    match_left: ($) => choice(ref($, "match"), membership($)),
+    match: ($) =>
+      choice(
+        ref($, "compare"),
+        named($, "match_operation", "binary_expression"),
+        typedMatch($),
       ),
+    match_operation: ($) => matchOperation($, ref($, "compare")),
+    typed_match_operation: ($) => matchOperation($, $.typed_regexp),
     compare: ($) =>
       choice(
         $._concat,
@@ -477,9 +505,11 @@ function contextRules(context, output) {
         named($, "compare_operation", "binary_expression"),
         ...(output ? [] : [named($, "comparison_pipe", "getline_expression")]),
       ),
+    compare_left: ($) =>
+      choice(ref($, "compare"), membership($), typedMatch($)),
     compare_operation: ($) =>
       seq(
-        field("left", ref($, "compare")),
+        field("left", ref($, "compare_left")),
         field(
           "operator",
           choice("<", "<=", "==", "!=", ">=", ...(output ? [] : [">"])),
@@ -562,7 +592,7 @@ const definition = {
   word: ($) => $._word,
   conflicts: ($) => [
     [$._output_parenthesized, $.parenthesized_expression],
-    [$._output_parenthesized, $.index_list],
+    [$._parenthesized_argument_tail, $._index_tail],
     [$._for_in_header, $._array_reference],
   ],
   rules: {
@@ -736,10 +766,7 @@ const definition = {
     case_clause: clause("case", lastClauseBody),
     default_clause: clause("default", lastClauseBody),
     _signed_number: ($) =>
-      seq(
-        field("operator", choice("+", "-")),
-        field("operand", $._numeric_literal),
-      ),
+      seq(field("operator", choice("+", "-")), field("operand", $.number)),
     ...hiddenRules("", sharedRules),
     ...contextRules("expr", false),
     ...contextRules("output", true),
@@ -754,15 +781,10 @@ const definition = {
     _subscript_prefix: subscriptExpression(($) =>
       alias($._linked_subscript, $.subscript_list),
     ),
+    _index_tail: ($) => commaTail(indexItem($)),
     subscript_list: ($) => subscriptList($, "]"),
     _linked_subscript: ($) => subscriptList($, alias($._subscript_link, "]")),
-    index_list: ($) =>
-      seq(
-        "(",
-        field("index", $._expression),
-        repeat1(seq(",", repeat("\n"), field("index", $._expression))),
-        ")",
-      ),
+    index_list: ($) => seq("(", indexItem($), repeat1($._index_tail), ")"),
     field_reference: ($) =>
       seq(field("operator", "$"), field("index", $._field_index)),
     _field_index: ($) =>
@@ -817,12 +839,11 @@ const definition = {
         ),
         field("arguments", $.argument_list),
       ),
+    _call_argument_tail: ($) => commaTail(callArgument($)),
     argument_list: ($) =>
       seq(
         "(",
-        optional(
-          commaList(field("argument", choice($._expression, $.typed_regexp))),
-        ),
+        optional(commaList(callArgument($), $._call_argument_tail)),
         ")",
       ),
     typed_regexp: ($) => seq(alias($._typed_regexp_marker, "@"), $.regexp),
@@ -837,11 +858,17 @@ const definition = {
         ),
       ),
     output_arguments: ($) => choice($._output_plain, $._output_parenthesized),
-    _output_plain: ($) => commaList(field("argument", $._output_expression)),
+    _output_argument_tail: ($) => commaTail(outputArgument($)),
+    _parenthesized_argument_tail: ($) => commaTail(parenthesizedArgument($)),
+    _output_plain: ($) => commaList(outputArgument($), $._output_argument_tail),
     _output_parenthesized: ($) =>
       prec.dynamic(
         1,
-        seq("(", commaList(field("argument", $._expression)), ")"),
+        seq(
+          "(",
+          commaList(parenthesizedArgument($), $._parenthesized_argument_tail),
+          ")",
+        ),
       ),
     output_redirection: ($) =>
       seq(
@@ -870,16 +897,34 @@ const definition = {
     ),
     // Prevent keyword-prefix fallback after scanner rejection.
     _word: () => /[A-Za-z_][A-Za-z0-9_]*/,
-    _numeric_literal: ($) =>
-      seq($._number_boundary, alias($._number, $.number)),
-    _number: () =>
-      token(
+    number: ($) => {
+      const point = alias($._number_point, $.decimal_point);
+      const fraction = field(
+        "fraction",
+        alias($._number_fraction, $.number_digits),
+      );
+      return seq(
+        $._number_boundary,
         choice(
-          /([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]+)?/,
-          /0[xX][0-9a-fA-F]+/,
-          /0[xX][0-9a-fA-F]+(\.[0-9a-fA-F]*)?[pP][+-]?[0-9]+/,
+          seq(
+            optional(alias($._number_prefix, $.literal_prefix)),
+            field("integer", alias($._number_integer, $.number_digits)),
+            optional(seq(point, optional(fraction))),
+          ),
+          seq(point, fraction),
         ),
-      ),
+        optional(
+          seq(
+            alias($._number_marker, $.exponent_marker),
+            optional(alias($._number_sign, $.exponent_sign)),
+            field(
+              "exponent_digits",
+              alias($._number_exponent, $.number_digits),
+            ),
+          ),
+        ),
+      );
+    },
     string: ($) =>
       quoted(
         $,

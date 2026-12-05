@@ -2718,6 +2718,64 @@
     }
   },
   {
+    "type": "number",
+    "named": true,
+    "fields": {
+      "exponent_digits": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "number_digits",
+            "named": true
+          }
+        ]
+      },
+      "fraction": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "number_digits",
+            "named": true
+          }
+        ]
+      },
+      "integer": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "number_digits",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": true,
+      "required": false,
+      "types": [
+        {
+          "type": "decimal_point",
+          "named": true
+        },
+        {
+          "type": "exponent_marker",
+          "named": true
+        },
+        {
+          "type": "exponent_sign",
+          "named": true
+        },
+        {
+          "type": "literal_prefix",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
     "type": "output_arguments",
     "named": true,
     "fields": {
@@ -5174,6 +5232,10 @@
     "named": false
   },
   {
+    "type": "decimal_point",
+    "named": true
+  },
+  {
     "type": "default",
     "named": false
   },
@@ -5200,6 +5262,14 @@
   {
     "type": "exit",
     "named": false
+  },
+  {
+    "type": "exponent_marker",
+    "named": true
+  },
+  {
+    "type": "exponent_sign",
+    "named": true
   },
   {
     "type": "for",
@@ -5239,6 +5309,10 @@
     "extra": true
   },
   {
+    "type": "literal_prefix",
+    "named": true
+  },
+  {
     "type": "load",
     "named": false
   },
@@ -5259,7 +5333,7 @@
     "named": false
   },
   {
-    "type": "number",
+    "type": "number_digits",
     "named": true
   },
   {

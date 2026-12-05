@@ -16,7 +16,7 @@ getline awk::systime()
 (program
   (rule pattern: (concatenation_expression left: (getline_expression)
     right: (function_call name: (qualified_name namespace: (identifier) name: (identifier))
-      arguments: (argument_list argument: (number)))))
+      arguments: (argument_list argument: (number integer: (number_digits))))))
   (rule pattern: (concatenation_expression left: (getline_expression)
     right: (function_call name: (qualified_name namespace: (identifier) name: (builtin_function))
       arguments: (argument_list)))))
@@ -27,7 +27,7 @@ File source includes addition but leaves concatenation outside
 getline x < 1+1 "g"
 ---
 
-(program (rule pattern: (concatenation_expression left: (getline_expression target: (identifier) source: (binary_expression left: (number) right: (number))) right: (string (string_content)))))
+(program (rule pattern: (concatenation_expression left: (getline_expression target: (identifier) source: (binary_expression left: (number integer: (number_digits)) right: (number integer: (number_digits)))) right: (string (string_content)))))
 
 ==================
 Pipe binds within a conditional alternative
@@ -35,7 +35,7 @@ Pipe binds within a conditional alternative
 x=1?"a":"b"|getline v
 ---
 
-(program (rule pattern: (assignment_expression left: (identifier) right: (conditional_expression condition: (number) consequence: (string (string_content)) alternative: (getline_expression source: (string (string_content)) target: (identifier))))))
+(program (rule pattern: (assignment_expression left: (identifier) right: (conditional_expression condition: (number integer: (number_digits)) consequence: (string (string_content)) alternative: (getline_expression source: (string (string_content)) target: (identifier))))))
 
 ==================
 File operator after pipe input is a comparison
@@ -295,7 +295,7 @@ BEGIN {print a[1 > 2], a["c" | getline]}
 (program (rule pattern: (special_pattern) action: (block body: (statement_list
  (print_statement arguments: (output_arguments
   argument: (subscript_expression array: (identifier) subscript: (subscript_list
-   index: (binary_expression left: (number) right: (number))))
+   index: (binary_expression left: (number integer: (number_digits)) right: (number integer: (number_digits)))))
   argument: (subscript_expression array: (identifier) subscript: (subscript_list
    index: (getline_expression source: (string (string_content)))))))))))
 
@@ -320,5 +320,5 @@ Prefix update after a getline field target is a concatenation operand
 getline $2 ++$2
 ---
 (program (rule pattern: (concatenation_expression
- left: (getline_expression target: (field_reference index: (number)))
- right: (update_expression operand: (field_reference index: (number))))))
+ left: (getline_expression target: (field_reference index: (number integer: (number_digits))))
+ right: (update_expression operand: (field_reference index: (number integer: (number_digits)))))))

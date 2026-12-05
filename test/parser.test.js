@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import AWK from "@konomanoasa/tree-sitter-awk";
+import Parser from "tree-sitter";
 import { edited, parse } from "./support/parser.js";
 
 test("awk: removing a backslash repairs forbidden raw controls in quoted literals", () => {
@@ -276,5 +278,56 @@ test("awk: repairs before literals opened during recovery restore fresh CSTs", (
       { byte, deleteBytes: insert.length, insert: rejected },
       edit,
     ]);
+  }
+});
+
+test("numeric leaves partition the first literal at dialect-specific boundaries", () => {
+  const parser = new Parser();
+  parser.setLanguage(AWK);
+  const spellings = {
+    "0x4489": ["0x", "4489"],
+    "0X1.FP-02": ["0X", "1", ".", "F", "P", "-", "02"],
+    "0x1e2": ["0x", "1e2"],
+    "0755": ["0", "755"],
+    0: ["0"],
+    "018": ["018"],
+    "0755e2": ["0755", "e", "2"],
+    "1e2foo": ["1", "e", "2"],
+  };
+  for (const [source, parts] of Object.entries(spellings)) {
+    const tree = parser.parse(source);
+    assert.equal(tree.rootNode.hasError, false, source);
+    const [number] = tree.rootNode.descendantsOfType("number");
+    assert.deepEqual(
+      number.namedChildren.map((child) => child.text),
+      parts,
+      source,
+    );
+    assert.equal(number.text, parts.join(""), source);
+  }
+});
+
+test("comparison fields belong to the outer expression after a typed regexp match", () => {
+  const parser = new Parser();
+  parser.setLanguage(AWK);
+  for (const source of [
+    "x in a !~ @/r/ < b",
+    "{ print x in a !~ @/r/ < b > file }",
+  ]) {
+    const tree = parser.parse(source);
+    assert.equal(tree.rootNode.hasError, false, source);
+    const [comparison, match] =
+      tree.rootNode.descendantsOfType("binary_expression");
+    for (const { node, expected } of [
+      { node: comparison, expected: ["x in a !~ @/r/", "<", "b"] },
+      { node: match, expected: ["x in a", "!~", "@/r/"] },
+    ]) {
+      assert.deepEqual(
+        ["left", "operator", "right"].map(
+          (field) => node.childForFieldName(field)?.text,
+        ),
+        expected,
+      );
+    }
   }
 });

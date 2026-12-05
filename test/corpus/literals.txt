@@ -8,12 +8,12 @@ BEGIN {print 018, 021, 0xff, 0x1.fp2, 1.0f, .5e2}
   (rule pattern: (special_pattern)
     action: (block body: (statement_list
       (print_statement arguments: (output_arguments
-        argument: (number)
-        argument: (number)
-        argument: (number)
-        argument: (number)
-        argument: (concatenation_expression left: (number) right: (identifier))
-        argument: (number)))))))
+        argument: (number integer: (number_digits))
+        argument: (number (literal_prefix) integer: (number_digits))
+        argument: (number (literal_prefix) integer: (number_digits))
+        argument: (number (literal_prefix) integer: (number_digits) (decimal_point) fraction: (number_digits) (exponent_marker) exponent_digits: (number_digits))
+        argument: (concatenation_expression left: (number integer: (number_digits) (decimal_point) fraction: (number_digits)) right: (identifier))
+        argument: (number (decimal_point) fraction: (number_digits) (exponent_marker) exponent_digits: (number_digits))))))))
 
 ==================
 Hexadecimal radix point requires exponent
@@ -106,7 +106,7 @@ b, 1\
     action: (block body: (statement_list
       (print_statement arguments: (output_arguments
         argument: (concatenation_expression left: (identifier) (line_continuation) right: (identifier))
-        argument: (concatenation_expression left: (number) (line_continuation) right: (number))))))))
+        argument: (concatenation_expression left: (number integer: (number_digits)) (line_continuation) right: (number integer: (number_digits)))))))))
 
 ==================
 Raw line feed is not string content
@@ -126,7 +126,7 @@ BEGIN {print 6/2}
   (rule pattern: (special_pattern)
     action: (block body: (statement_list
       (print_statement arguments: (output_arguments
-        argument: (binary_expression left: (number) right: (number))))))))
+        argument: (binary_expression left: (number integer: (number_digits)) right: (number integer: (number_digits)))))))))
 
 ==================
 Slash before equals starts a regexp unless it assigns
@@ -139,9 +139,9 @@ BEGIN {print 1 /=x/, a /= 2}
     action: (block body: (statement_list
       (print_statement arguments: (output_arguments
         argument: (concatenation_expression
-          left: (number)
+          left: (number integer: (number_digits))
           right: (regexp pattern: (regular_expression (regex_branch (regex_character (regex_text)) (regex_character (regex_text))))))
-        argument: (assignment_expression left: (identifier) right: (number))))))))
+        argument: (assignment_expression left: (identifier) right: (number integer: (number_digits)))))))))
 
 ==================
 Incomplete hexadecimal exponent cannot fall back to concatenation
@@ -189,9 +189,9 @@ Numbers preserve following identifiers and updates according to the manual
 0p++
 ---
 (program
- (rule pattern: (concatenation_expression left: (number) right: (identifier)))
- (rule pattern: (concatenation_expression left: (number) right: (identifier)))
- (rule pattern: (concatenation_expression left: (number) right: (update_expression operand: (identifier)))))
+ (rule pattern: (concatenation_expression left: (number integer: (number_digits)) right: (identifier)))
+ (rule pattern: (concatenation_expression left: (number integer: (number_digits)) right: (identifier)))
+ (rule pattern: (concatenation_expression left: (number integer: (number_digits)) right: (update_expression operand: (identifier)))))
 
 ==================
 Unterminated directive operand remains an error before later rules

@@ -41,6 +41,7 @@ typedef struct {
   enum Literal literal;
   bool non_awk;
   bool qualified_awk;
+  unsigned number;
   bool typed_slash;
   Escape escape;
   Regexp regexp;
@@ -165,7 +166,7 @@ static void numeric_escape(
     result->value = '?';
     result->quoted = true;
   } else {
-    result->value = (int32_t)(octal ? value & UINT8_MAX : value);
+    result->value = (int32_t)(value & UINT8_MAX);
   }
 }
 
@@ -415,21 +416,103 @@ directive_content(Scanner *scanner, TSLexer *lexer, const bool *valid) {
   return emit(lexer, valid, DIRECTIVE_TEXT);
 }
 
-static bool number_boundary(TSLexer *lexer) {
-  if (lexer->lookahead != '0') return true;
-  lexer->advance(lexer, false);
-  if (lexer->lookahead != 'x' && lexer->lookahead != 'X') return true;
-  lexer->advance(lexer, false);
-  if (digit(lexer->lookahead, 16) < 0) return true;
-  while (digit(lexer->lookahead, 16) >= 0) lexer->advance(lexer, false);
-  if (lexer->lookahead != '.') return true;
-  lexer->advance(lexer, false);
-  while (digit(lexer->lookahead, 16) >= 0) lexer->advance(lexer, false);
-  if (lexer->lookahead != 'p' && lexer->lookahead != 'P') return false;
-  lexer->advance(lexer, false);
-  if (lexer->lookahead == '+' || lexer->lookahead == '-')
+enum NumberParts {
+  HAS_PREFIX = 1u << 0,
+  HAS_INTEGER = 1u << 1,
+  HAS_POINT = 1u << 2,
+  HAS_FRACTION = 1u << 3,
+  HAS_MARKER = 1u << 4,
+  HAS_SIGN = 1u << 5,
+  HAS_EXPONENT = 1u << 6,
+  HEX_NUMBER = 1u << 7,
+};
+
+static unsigned number_shape(TSLexer *lexer) {
+  unsigned shape = 0;
+  unsigned base = 10;
+  bool octal = false;
+  if (lexer->lookahead == '0') {
     lexer->advance(lexer, false);
-  return digit(lexer->lookahead, 10) >= 0;
+    shape = HAS_INTEGER;
+    if (lexer->lookahead == 'x' || lexer->lookahead == 'X') {
+      lexer->advance(lexer, false);
+      if (digit(lexer->lookahead, 16) < 0) return shape;
+      base = 16;
+      shape |= HEX_NUMBER | HAS_PREFIX;
+    } else {
+      octal = digit(lexer->lookahead, 8) >= 0;
+    }
+  }
+  while (digit(lexer->lookahead, base) >= 0) {
+    shape |= HAS_INTEGER;
+    if (digit(lexer->lookahead, 8) < 0) octal = false;
+    lexer->advance(lexer, false);
+  }
+  if (lexer->lookahead == '.') {
+    shape |= HAS_POINT;
+    lexer->advance(lexer, false);
+    while (digit(lexer->lookahead, base) >= 0) {
+      shape |= HAS_FRACTION;
+      lexer->advance(lexer, false);
+    }
+  }
+  if (!(shape & (HAS_INTEGER | HAS_FRACTION))) return 0;
+  if (ascii_in(lexer->lookahead, base == 16 ? "pP" : "eE")) {
+    lexer->advance(lexer, false);
+    bool sign = lexer->lookahead == '+' || lexer->lookahead == '-';
+    if (sign) lexer->advance(lexer, false);
+    if (digit(lexer->lookahead, 10) >= 0) {
+      shape |= HAS_MARKER | HAS_EXPONENT;
+      if (sign) shape |= HAS_SIGN;
+    }
+  }
+  if (base == 16 && (shape & HAS_POINT) && !(shape & HAS_MARKER)) return 0;
+  if (octal && shape == HAS_INTEGER) shape |= HAS_PREFIX;
+  return shape;
+}
+
+static bool number_part(unsigned *shape, TSLexer *lexer, const bool *valid) {
+  unsigned part = *shape & (0u - *shape);
+  enum Token token;
+  switch (part) {
+    case HAS_PREFIX:
+      token = NUMBER_PREFIX;
+      break;
+    case HAS_INTEGER:
+      token = NUMBER_INTEGER;
+      break;
+    case HAS_POINT:
+      token = NUMBER_POINT;
+      break;
+    case HAS_FRACTION:
+      token = NUMBER_FRACTION;
+      break;
+    case HAS_MARKER:
+      token = NUMBER_MARKER;
+      break;
+    case HAS_SIGN:
+      token = NUMBER_SIGN;
+      break;
+    case HAS_EXPONENT:
+      token = NUMBER_EXPONENT;
+      break;
+    default:
+      return false;
+  }
+  unsigned base = (*shape & HEX_NUMBER) && part != HAS_EXPONENT ? 16 : 10;
+  if (part == HAS_INTEGER || part == HAS_FRACTION || part == HAS_EXPONENT) {
+    if (digit(lexer->lookahead, base) < 0) return false;
+    do {
+      lexer->advance(lexer, false);
+    } while (digit(lexer->lookahead, base) >= 0);
+  } else {
+    lexer->advance(lexer, false);
+    if (part == HAS_PREFIX && (*shape & HEX_NUMBER))
+      lexer->advance(lexer, false);
+  }
+  *shape &= ~part;
+  if (*shape == HEX_NUMBER) *shape = 0;
+  return mark(lexer, valid, token);
 }
 
 static bool else_follows(TSLexer *lexer) {
@@ -838,7 +921,8 @@ static bool quote(Scanner *scanner, TSLexer *lexer, const bool *valid) {
 static bool layout_token(Scanner *scanner, TSLexer *lexer, const bool *valid) {
   int32_t next = lexer->lookahead;
   if (valid[NUMBER_BOUNDARY] && (digit(next, 10) >= 0 || next == '.'))
-    return number_boundary(lexer) && emit(lexer, valid, NUMBER_BOUNDARY);
+    return (scanner->number = number_shape(lexer)) &&
+      emit(lexer, valid, NUMBER_BOUNDARY);
   switch (next) {
     case ']':
       if (!valid[SUBSCRIPT_LINK]) return false;
@@ -933,6 +1017,9 @@ recovery_regexp(Scanner *scanner, TSLexer *lexer, const bool *valid) {
 
 static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid) {
   bool recovering = valid[ERROR_SENTINEL];
+  if (scanner->number && !recovering)
+    return number_part(&scanner->number, lexer, valid);
+  scanner->number = 0;
   if (scanner->typed_slash) {
     scanner->typed_slash = false;
     lexer->advance(lexer, false);
@@ -1042,6 +1129,7 @@ tree_sitter_awk_external_scanner_serialize(void *payload, char *buffer) {
   uint32_t bits = (uint32_t)scanner->literal;
   for (unsigned i = 0; i < FLAG_COUNT; ++i)
     if (*list.flag[i]) bits |= UINT32_C(1) << (i + 2);
+  bits |= scanner->number << (FLAG_COUNT + 2);
   unsigned length = put(buffer, 0, bits);
   length = put(buffer, length, scanner->shadows);
   if (scanner->escape.open) {
@@ -1071,6 +1159,7 @@ void tree_sitter_awk_external_scanner_deserialize(
   if (!length) return;
   unsigned position = 0;
   uint32_t bits = get(buffer, length, &position);
+  scanner->number = bits >> (FLAG_COUNT + 2);
   scanner->literal = (enum Literal)(bits & 3);
   Flags list = flags(scanner);
   for (unsigned i = 0; i < FLAG_COUNT; ++i) *list.flag[i] = bits >> (i + 2) & 1;

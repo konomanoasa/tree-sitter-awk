@@ -5,7 +5,7 @@ BEGIN {; ; print 1;
 printf;}
 ---
 
-(program (rule pattern: (special_pattern) action: (block body: (statement_list (empty_statement) (empty_statement) (print_statement arguments: (output_arguments argument: (number))) (printf_statement)))))
+(program (rule pattern: (special_pattern) action: (block body: (statement_list (empty_statement) (empty_statement) (print_statement arguments: (output_arguments argument: (number integer: (number_digits)))) (printf_statement)))))
 
 ==================
 Else belongs to the closest if
@@ -13,7 +13,7 @@ Else belongs to the closest if
 BEGIN {if(x) if(y) print 1; else print 2}
 ---
 
-(program (rule pattern: (special_pattern) action: (block body: (statement_list (if_statement condition: (identifier) consequence: (if_statement condition: (identifier) consequence: (print_statement arguments: (output_arguments argument: (number))) alternative: (print_statement arguments: (output_arguments argument: (number)))))))))
+(program (rule pattern: (special_pattern) action: (block body: (statement_list (if_statement condition: (identifier) consequence: (if_statement condition: (identifier) consequence: (print_statement arguments: (output_arguments argument: (number integer: (number_digits)))) alternative: (print_statement arguments: (output_arguments argument: (number integer: (number_digits))))))))))
 
 ==================
 If block and following statement are separate
@@ -22,7 +22,7 @@ BEGIN {if(x) {}
 print 1;}
 ---
 
-(program (rule pattern: (special_pattern) action: (block body: (statement_list (if_statement condition: (identifier) consequence: (block)) (print_statement arguments: (output_arguments argument: (number)))))))
+(program (rule pattern: (special_pattern) action: (block body: (statement_list (if_statement condition: (identifier) consequence: (block)) (print_statement arguments: (output_arguments argument: (number integer: (number_digits))))))))
 
 ==================
 Else may follow a newline
@@ -47,7 +47,7 @@ For initializer and update accept output statements
 BEGIN {for(print 1;0;printf "%d",1) print 2}
 ---
 
-(program (rule pattern: (special_pattern) action: (block body: (statement_list (for_statement initializer: (print_statement arguments: (output_arguments argument: (number))) condition: (number) update: (printf_statement arguments: (output_arguments argument: (string (string_content)) argument: (number))) body: (print_statement arguments: (output_arguments argument: (number))))))))
+(program (rule pattern: (special_pattern) action: (block body: (statement_list (for_statement initializer: (print_statement arguments: (output_arguments argument: (number integer: (number_digits)))) condition: (number integer: (number_digits)) update: (printf_statement arguments: (output_arguments argument: (string (string_content)) argument: (number integer: (number_digits)))) body: (print_statement arguments: (output_arguments argument: (number integer: (number_digits)))))))))
 
 ==================
 For initializer accepts delete
@@ -55,7 +55,7 @@ For initializer accepts delete
 BEGIN {for(delete a;0;) {}}
 ---
 
-(program (rule pattern: (special_pattern) action: (block body: (statement_list (for_statement initializer: (delete_statement target: (identifier)) condition: (number) body: (block))))))
+(program (rule pattern: (special_pattern) action: (block body: (statement_list (for_statement initializer: (delete_statement target: (identifier)) condition: (number integer: (number_digits)) body: (block))))))
 
 ==================
 For-in visits a subarray
@@ -71,7 +71,7 @@ Membership can be a classic for initializer
 BEGIN {for(i in a;0;) {}}
 ---
 
-(program (rule pattern: (special_pattern) action: (block body: (statement_list (for_statement initializer: (membership_expression index: (identifier) array: (identifier)) condition: (number) body: (block))))))
+(program (rule pattern: (special_pattern) action: (block body: (statement_list (for_statement initializer: (membership_expression index: (identifier) array: (identifier)) condition: (number integer: (number_digits)) body: (block))))))
 
 ==================
 Do owns trailing while and condition
@@ -79,7 +79,7 @@ Do owns trailing while and condition
 BEGIN {do {x++} while(x<3);}
 ---
 
-(program (rule pattern: (special_pattern) action: (block body: (statement_list (do_statement body: (block body: (statement_list (expression_statement expression: (update_expression operand: (identifier))))) condition: (binary_expression left: (identifier) right: (number))) (empty_statement)))))
+(program (rule pattern: (special_pattern) action: (block body: (statement_list (do_statement body: (block body: (statement_list (expression_statement expression: (update_expression operand: (identifier))))) condition: (binary_expression left: (identifier) right: (number integer: (number_digits)))) (empty_statement)))))
 
 ==================
 Do ends at its condition before a following statement
@@ -88,8 +88,8 @@ BEGIN {do {} while(0) print 2}
 ---
 
 (program (rule pattern: (special_pattern) action: (block body: (statement_list
-  (do_statement body: (block) condition: (number))
-  (print_statement arguments: (output_arguments argument: (number)))))))
+  (do_statement body: (block) condition: (number integer: (number_digits)))
+  (print_statement arguments: (output_arguments argument: (number integer: (number_digits))))))))
 
 ==================
 Else follows a completed do without a semicolon
@@ -99,8 +99,8 @@ BEGIN {if(x) do {} while(0) else print 2}
 
 (program (rule pattern: (special_pattern) action: (block body: (statement_list
   (if_statement condition: (identifier)
-    consequence: (do_statement body: (block) condition: (number))
-    alternative: (print_statement arguments: (output_arguments argument: (number))))))))
+    consequence: (do_statement body: (block) condition: (number integer: (number_digits)))
+    alternative: (print_statement arguments: (output_arguments argument: (number integer: (number_digits)))))))))
 
 ==================
 Nested do statements retain their own trailing conditions
@@ -150,7 +150,7 @@ Switch clauses retain separate bodies and constant structure
 BEGIN {switch(x) {case -1: print 1; break; case "a": default: print 2}}
 ---
 
-(program (rule pattern: (special_pattern) action: (block body: (statement_list (switch_statement value: (identifier) (case_clause value: (unary_expression operand: (number)) body: (statement_list (print_statement arguments: (output_arguments argument: (number))) (break_statement))) (case_clause value: (string (string_content))) (default_clause body: (statement_list (print_statement arguments: (output_arguments argument: (number))))))))))
+(program (rule pattern: (special_pattern) action: (block body: (statement_list (switch_statement value: (identifier) (case_clause value: (unary_expression operand: (number integer: (number_digits))) body: (statement_list (print_statement arguments: (output_arguments argument: (number integer: (number_digits)))) (break_statement))) (case_clause value: (string (string_content))) (default_clause body: (statement_list (print_statement arguments: (output_arguments argument: (number integer: (number_digits)))))))))))
 
 ==================
 Control-flow context validation is delegated to consumers
@@ -224,5 +224,5 @@ Case permits a positive numeric constant despite the interpreter crash
 BEGIN {switch (3) {case +3: print 1}}
 ---
 (program (rule pattern: (special_pattern) action: (block body: (statement_list
- (switch_statement value: (number) (case_clause value: (unary_expression operand: (number))
-  body: (statement_list (print_statement arguments: (output_arguments argument: (number))))))))))
+ (switch_statement value: (number integer: (number_digits)) (case_clause value: (unary_expression operand: (number integer: (number_digits)))
+  body: (statement_list (print_statement arguments: (output_arguments argument: (number integer: (number_digits)))))))))))

@@ -14,7 +14,7 @@ BEGIN {print systime (3)}
         (return_statement
           value: (concatenation_expression
             left: (identifier)
-            right: (parenthesized_expression (number)))))))
+            right: (parenthesized_expression (number integer: (number_digits))))))))
   (rule
     pattern: (special_pattern)
     action: (block
@@ -23,7 +23,7 @@ BEGIN {print systime (3)}
           arguments: (output_arguments
             argument: (function_call
               name: (builtin_function)
-              arguments: (argument_list argument: (number)))))))))
+              arguments: (argument_list argument: (number integer: (number_digits))))))))))
 
 ==================
 Directive text keeps ordinary backslashes and escaped quote distinct
@@ -85,10 +85,10 @@ BEGIN {print lib::f(3), lib::f (3)}
       (print_statement arguments: (output_arguments
         argument: (function_call
           name: (qualified_name namespace: (identifier) name: (identifier))
-          arguments: (argument_list argument: (number)))
+          arguments: (argument_list argument: (number integer: (number_digits))))
         argument: (concatenation_expression
           left: (qualified_name namespace: (identifier) name: (identifier))
-          right: (parenthesized_expression (number)))))))))
+          right: (parenthesized_expression (number integer: (number_digits))))))))))
 
 ==================
 GNU keyword as explicit namespace component
@@ -178,12 +178,12 @@ BEGIN {print systime (3), awk::systime (3)}
           arguments: (output_arguments
             argument: (concatenation_expression
               left: (identifier)
-              right: (parenthesized_expression (number)))
+              right: (parenthesized_expression (number integer: (number_digits))))
             argument: (function_call
               name: (qualified_name
                 namespace: (identifier)
                 name: (builtin_function))
-              arguments: (argument_list argument: (number)))))))))
+              arguments: (argument_list argument: (number integer: (number_digits))))))))))
 
 ==================
 Awk-qualified GNU builtin remains shadowed by a parameter
@@ -197,11 +197,11 @@ BEGIN {print awk::systime (3)}
  (function_definition name: (identifier) parameters: (parameter_list (identifier))
   body: (block body: (statement_list (return_statement value:
    (concatenation_expression left: (qualified_name namespace: (identifier) name: (identifier))
-    right: (parenthesized_expression (number)))))))
+    right: (parenthesized_expression (number integer: (number_digits))))))))
  (rule pattern: (special_pattern) action: (block body: (statement_list
   (print_statement arguments: (output_arguments argument: (function_call
    name: (qualified_name namespace: (identifier) name: (builtin_function))
-   arguments: (argument_list argument: (number)))))))))
+   arguments: (argument_list argument: (number integer: (number_digits))))))))))
 
 ==================
 Directive names remain ordinary outside a namespace operand
@@ -250,11 +250,11 @@ lib::load
 awk::include_suffix
 ---
 (program
- (rule pattern: (function_call name: (identifier) arguments: (argument_list argument: (number))))
+ (rule pattern: (function_call name: (identifier) arguments: (argument_list argument: (number integer: (number_digits)))))
  (rule pattern: (qualified_name namespace: (identifier) name: (identifier)))
- (rule pattern: (indirect_function_call name: (qualified_name namespace: (identifier) name: (identifier)) arguments: (argument_list argument: (number))))
- (rule pattern: (indirect_function_call name: (qualified_name namespace: (identifier) name: (identifier)) arguments: (argument_list argument: (number))))
- (rule pattern: (indirect_function_call name: (identifier) arguments: (argument_list argument: (number))))
+ (rule pattern: (indirect_function_call name: (qualified_name namespace: (identifier) name: (identifier)) arguments: (argument_list argument: (number integer: (number_digits)))))
+ (rule pattern: (indirect_function_call name: (qualified_name namespace: (identifier) name: (identifier)) arguments: (argument_list argument: (number integer: (number_digits)))))
+ (rule pattern: (indirect_function_call name: (identifier) arguments: (argument_list argument: (number integer: (number_digits)))))
  (rule pattern: (qualified_name namespace: (identifier) name: (identifier))))
 
 ==================
@@ -334,22 +334,22 @@ function i(nsinclude) {return @nsinclude(1)}
     parameters: (parameter_list (identifier))
     body: (block body: (statement_list (return_statement
       value: (indirect_function_call name: (identifier)
-        arguments: (argument_list argument: (number)))))))
+        arguments: (argument_list argument: (number integer: (number_digits))))))))
   (function_definition name: (identifier)
     parameters: (parameter_list (identifier))
     body: (block body: (statement_list (return_statement
       value: (indirect_function_call name: (identifier)
-        arguments: (argument_list argument: (number)))))))
+        arguments: (argument_list argument: (number integer: (number_digits))))))))
   (function_definition name: (identifier)
     parameters: (parameter_list (identifier))
     body: (block body: (statement_list (return_statement
       value: (indirect_function_call name: (identifier)
-        arguments: (argument_list argument: (number)))))))
+        arguments: (argument_list argument: (number integer: (number_digits))))))))
   (function_definition name: (identifier)
     parameters: (parameter_list (identifier))
     body: (block body: (statement_list (return_statement
       value: (indirect_function_call name: (identifier)
-        arguments: (argument_list argument: (number))))))))
+        arguments: (argument_list argument: (number integer: (number_digits)))))))))
 
 ==================
 Continuation after at sign does not unreserve a directive name

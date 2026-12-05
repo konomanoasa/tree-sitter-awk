@@ -4,7 +4,13 @@
 
 (builtin_function) @function.builtin
 
-(number) @number
+[
+  (literal_prefix)
+  (number_digits)
+  (decimal_point)
+  (exponent_marker)
+  (exponent_sign)
+] @number
 
 [
   (string_content)
@@ -18,27 +24,37 @@
   "END"
   "BEGINFILE"
   "ENDFILE"
-  "function"
-  "func"
-  "if"
-  "else"
-  "while"
-  "do"
-  "for"
-  "switch"
-  "case"
-  "default"
   "break"
   "continue"
   "next"
   "nextfile"
-  "return"
   "exit"
   "delete"
   "print"
   "printf"
   "getline"
 ] @keyword
+
+[
+  "function"
+  "func"
+] @keyword.function
+
+[
+  "if"
+  "else"
+  "switch"
+  "case"
+  "default"
+] @keyword.conditional
+
+[
+  "while"
+  "do"
+  "for"
+] @keyword.repeat
+
+"return" @keyword.return
 
 [
   "+"
@@ -69,7 +85,6 @@
   ">"
   "~"
   "!~"
-  "in"
   "$"
   "|"
   "|&"
@@ -99,14 +114,17 @@
 (default_clause
   ":" @punctuation.delimiter)
 
+(membership_expression
+  "in" @keyword.operator)
+
 (for_in_statement
-  "in" @keyword)
+  "in" @keyword.repeat)
 
 (string
   "\"" @punctuation.delimiter)
 
 (directive_string
-  "\"" @string)
+  "\"" @punctuation.delimiter)
 
 [
   "@"

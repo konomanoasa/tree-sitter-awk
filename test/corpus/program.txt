@@ -19,7 +19,7 @@ BEGIN { print 1 }
       body: (statement_list
         (print_statement
           arguments: (output_arguments
-            argument: (number)))))))
+            argument: (number integer: (number_digits))))))))
 
 ==================
 Range pattern permits newline after comma
@@ -148,8 +148,8 @@ _"y" {print 2}
   (namespace_directive name: (directive_string (directive_text)))
   (rule pattern: (string (string_content))
     action: (block body: (statement_list (print_statement
-      arguments: (output_arguments argument: (number))))))
+      arguments: (output_arguments argument: (number integer: (number_digits)))))))
   (load_directive path: (directive_string (directive_text)))
   (rule pattern: (localized_string (string (string_content)))
     action: (block body: (statement_list (print_statement
-      arguments: (output_arguments argument: (number)))))))
+      arguments: (output_arguments argument: (number integer: (number_digits))))))))
