@@ -3,11 +3,11 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, before } from "node:test";
 import { createTreeSitter, grammars, root } from "../../scripts/tree-sitter.js";
-import { clean as assertClean, parseCst, sourceEndPoint } from "./cst.js";
 
 const commandTimeoutMs = 60_000;
 const cstOutputLimitBytes = 16 * 1024 * 1024;
 const summaryTimeoutMicros = 10_000_000;
+const recoveryMarker = /^[0-9: \t-]+•/m;
 const grammar = grammars[0];
 
 let runtime;
@@ -58,13 +58,40 @@ export function applyEdits(source, edits) {
   return bytes;
 }
 
+function sourceEndPoint(source) {
+  const bytes = Buffer.from(source);
+  let row = 0;
+  for (const byte of bytes) if (byte === 0x0a) row++;
+  return `${row}:${bytes.length - bytes.lastIndexOf(0x0a) - 1}`;
+}
+
+function parseCst(stdout, source, status) {
+  assert.ok(
+    status === 0 || status === 1,
+    `parser exited with status ${status}\n${stdout}`,
+  );
+  const tree = stdout
+    .split("\n")
+    .filter((line) => /^[0-9]+:[0-9]+ +- +/.test(line))
+    .join("\n");
+  const root = /^[0-9]+:[0-9]+ +- +([0-9]+:[0-9]+) +•?([^ \n]+)/.exec(tree);
+  assert.ok(root, "parser produced no CST root");
+  assert.equal(
+    root[1],
+    sourceEndPoint(source),
+    "root must reach the edited source end",
+  );
+  if (status === 0) assert.equal(root[2], "program", tree);
+  return tree;
+}
+
 function writeSource(source) {
   const path = join(runtime.directory, `${sequence++}.awk`);
   writeFileSync(path, source);
   return path;
 }
 
-// The CLI exposes only the final CST, so intermediate checks replay short history prefixes.
+// Replay edit prefixes because the CLI returns only the final CST.
 export function parse(source, edits = []) {
   const path = writeSource(source);
   const arguments_ = [
@@ -101,7 +128,7 @@ export function parse(source, edits = []) {
 export function clean(source) {
   const result = parse(source);
   assert.equal(result.status, 0, result.output);
-  assertClean(result.tree);
+  assert.doesNotMatch(result.tree, recoveryMarker, result.tree);
   return result.tree;
 }
 

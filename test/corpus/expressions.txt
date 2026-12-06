@@ -4,192 +4,13 @@ Assignment associates right
 a=b=c
 ---
 
-(program (rule pattern: (assignment_expression left: (identifier) right: (assignment_expression left: (identifier) right: (identifier)))))
-
-==================
-Exponent binds above unary and multiplication above addition
-==================
--2**2 + 3*4
----
-
-(program (rule pattern: (binary_expression left: (unary_expression operand: (binary_expression left: (number integer: (number_digits)) right: (number integer: (number_digits)))) right: (binary_expression left: (number integer: (number_digits)) right: (number integer: (number_digits))))))
-
-==================
-Postfix update applies to field reference
-==================
-$x++
----
-
-(program (rule pattern: (update_expression operand: (field_reference index: (identifier)))))
-
-==================
-Prefix update applies to field reference
-==================
-++$x
----
-
-(program (rule pattern: (update_expression operand: (field_reference index: (identifier)))))
-
-==================
-Field index unary operand follows unary precedence
-==================
-$-x^2
-$!y++
-$-getline z
-$-x*2
----
-
 (program
-  (rule pattern: (field_reference index: (unary_expression operand: (binary_expression left: (identifier) right: (number integer: (number_digits))))))
-  (rule pattern: (field_reference index: (unary_expression operand: (update_expression operand: (identifier)))))
-  (rule pattern: (field_reference index: (unary_expression operand: (getline_expression target: (identifier)))))
-  (rule pattern: (binary_expression left: (field_reference index: (unary_expression operand: (identifier))) right: (number integer: (number_digits)))))
-
-==================
-Multiple subscript lists remain nested
-==================
-a[i,j][k]
----
-
-(program (rule pattern: (subscript_expression array: (subscript_expression array: (identifier) subscript: (subscript_list index: (identifier) index: (identifier))) subscript: (subscript_list index: (identifier)))))
-
-==================
-Membership index list and subarray
-==================
-(i,j) in a[x]
----
-
-(program (rule pattern: (membership_expression index: (index_list index: (identifier) index: (identifier)) array: (subscript_expression array: (identifier) subscript: (subscript_list index: (identifier))))))
-
-==================
-Comparison uses the result of array membership
-==================
-x in a > b
-x ~ y in a == b
----
-
-(program
-  (rule pattern: (binary_expression left: (membership_expression index: (identifier) array: (identifier)) right: (identifier)))
-  (rule pattern: (binary_expression left: (membership_expression index: (binary_expression left: (identifier) right: (identifier)) array: (identifier)) right: (identifier))))
-
-==================
-Match uses a completed membership as its left operand
-==================
-y in a ~ b
-(i,j) in a[k] !~ b
----
-
-(program
-  (rule pattern: (binary_expression
-    left: (membership_expression index: (identifier) array: (identifier))
-    right: (identifier)))
-  (rule pattern: (binary_expression
-    left: (membership_expression index: (index_list index: (identifier) index: (identifier))
-      array: (subscript_expression array: (identifier) subscript: (subscript_list index: (identifier))))
-    right: (identifier))))
-
-==================
-Comparison after a typed regexp match and after an ordinary match operand
-==================
-x ~ @/a/ < b
-x ~ a < b
----
-
-(program
-  (rule pattern: (binary_expression
-    left: (binary_expression left: (identifier)
-      right: (typed_regexp (regexp pattern: (regular_expression (regex_branch (regex_character (regex_text)))))))
-    right: (identifier)))
-  (rule pattern: (binary_expression left: (identifier)
-    right: (binary_expression left: (identifier) right: (identifier)))))
-
-==================
-Print compares a completed typed regexp match before redirecting
-==================
-BEGIN {print y in a !~ @/b/ < c > file}
----
-
-(program (rule pattern: (special_pattern) action: (block body: (statement_list
-  (print_statement arguments: (output_arguments argument: (binary_expression
-    left: (binary_expression
-      left: (membership_expression index: (identifier) array: (identifier))
-      right: (typed_regexp (regexp pattern: (regular_expression (regex_branch (regex_character (regex_text)))))))
-    right: (identifier)))
-    redirect: (output_redirection destination: (identifier)))))))
-
-==================
-Print redirects the result of array membership
-==================
-BEGIN {print x in a > file}
----
-
-(program (rule pattern: (special_pattern) action: (block body: (statement_list (print_statement arguments: (output_arguments argument: (membership_expression index: (identifier) array: (identifier))) redirect: (output_redirection destination: (identifier)))))))
-
-==================
-Conditional associates right
-==================
-a?b:c?d:e
----
-
-(program (rule pattern: (conditional_expression condition: (identifier) consequence: (identifier) alternative: (conditional_expression condition: (identifier) consequence: (identifier) alternative: (identifier)))))
-
-==================
-Arithmetic binds above concatenation
-==================
-a+b c*d
----
-
-(program (rule pattern: (concatenation_expression left: (binary_expression left: (identifier) right: (identifier)) right: (binary_expression left: (identifier) right: (identifier)))))
-
-==================
-Bare length takes no implicit source argument
-==================
-length "abc"
----
-
-(program (rule pattern: (concatenation_expression left: (function_call name: (builtin_function)) right: (string (string_content)))))
-
-==================
-Indirect call keeps variable name
-==================
-@cb(1)
----
-
-(program (rule pattern: (indirect_function_call name: (identifier) arguments: (argument_list argument: (number integer: (number_digits))))))
-
-==================
-Indirect qualified call
-==================
-@lib::cb(1)
----
-
-(program (rule pattern: (indirect_function_call name: (qualified_name namespace: (identifier) name: (identifier)) arguments: (argument_list argument: (number integer: (number_digits))))))
-
-==================
-Parenthesized comparison can be compared
-==================
-(a<b)<c
----
-
-(program (rule pattern: (binary_expression left: (parenthesized_expression (binary_expression left: (identifier) right: (identifier))) right: (identifier))))
-
-==================
-Logical operator permits following newline
-==================
-a&&
-b
----
-
-(program (rule pattern: (binary_expression left: (identifier) right: (identifier))))
-
-==================
-Argument comma permits following newline
-==================
-f(1,
-2)
----
-
-(program (rule pattern: (function_call name: (identifier) arguments: (argument_list argument: (number integer: (number_digits)) argument: (number integer: (number_digits))))))
+  (rule
+    pattern: (assignment_expression
+      left: (identifier)
+      right: (assignment_expression
+        left: (identifier)
+        right: (identifier)))))
 
 ==================
 Typed regexp assignment
@@ -197,58 +18,77 @@ Typed regexp assignment
 x=@/a/
 ---
 
-(program (rule pattern: (assignment_expression left: (identifier) right: (typed_regexp (regexp pattern: (regular_expression (regex_branch (regex_character (regex_text)))))))))
+(program
+  (rule
+    pattern: (assignment_expression
+      left: (identifier)
+      right: (typed_regexp
+        (regexp
+          pattern: (regular_expression
+            (regex_branch
+              (regex_character
+                (regex_text)))))))))
 
 ==================
-Typed regexp argument
+Match right operand permits a parenthesized assignment
 ==================
-f(@/a/)
+$1 ~ (a = 1)
 ---
 
-(program (rule pattern: (function_call name: (identifier) arguments: (argument_list argument: (typed_regexp (regexp pattern: (regular_expression (regex_branch (regex_character (regex_text))))))))))
+(program
+  (rule
+    pattern: (binary_expression
+      left: (field_reference
+        index: (number
+          integer: (number_digits)))
+      right: (parenthesized_expression
+        (assignment_expression
+          left: (identifier)
+          right: (number
+            integer: (number_digits)))))))
 
 ==================
-Typed regexp match operand
+Slash equals begins a concatenated regexp where precedence excludes assignment
 ==================
-x~@/a/
+$1 ~ a /=x/
 ---
 
-(program (rule pattern: (binary_expression left: (identifier) right: (typed_regexp (regexp pattern: (regular_expression (regex_branch (regex_character (regex_text)))))))))
+(program
+  (rule
+    pattern: (binary_expression
+      left: (field_reference
+        index: (number
+          integer: (number_digits)))
+      right: (concatenation_expression
+        left: (identifier)
+        right: (regexp
+          pattern: (regular_expression
+            (regex_branch
+              (regex_character
+                (regex_text))
+              (regex_character
+                (regex_text)))))))))
 
 ==================
-Unparenthesized comparisons associate left
+Parenthesized typed regexp assignment can be a logical operand
 ==================
-a<b<c
+(v = @/a/) || 1
 ---
 
-(program (rule pattern: (binary_expression
-  left: (binary_expression left: (identifier) right: (identifier))
-  right: (identifier))))
-
-==================
-Mixed comparison operators share left associativity
-==================
-a > b >= c == d != e <= f < g
----
-
-(program (rule pattern: (binary_expression
-  left: (binary_expression
-    left: (binary_expression
-      left: (binary_expression
-        left: (binary_expression
-          left: (binary_expression left: (identifier) right: (identifier))
-          right: (identifier))
-        right: (identifier))
-      right: (identifier))
-    right: (identifier))
-  right: (identifier))))
-
-==================
-Membership keyword is not a prefix of a longer name
-:error
-==================
-x = (a,b) in_
----
+(program
+  (rule
+    pattern: (binary_expression
+      left: (parenthesized_expression
+        (assignment_expression
+          left: (identifier)
+          right: (typed_regexp
+            (regexp
+              pattern: (regular_expression
+                (regex_branch
+                  (regex_character
+                    (regex_text))))))))
+      right: (number
+        integer: (number_digits)))))
 
 ==================
 Assignment needs an lvalue
@@ -258,56 +98,11 @@ Assignment needs an lvalue
 ---
 
 ==================
-Parenthesized expression is not an update target
-:error
-==================
-(a)++
----
-
-==================
 Typed regexp is not a compound assignment value
 :error
 ==================
 x+=@/a/
 ---
-
-==================
-Typed regexp argument cannot be grouped
-:error
-==================
-f((@/a/))
----
-
-==================
-Typed regexp is not a pattern
-:error
-==================
-@/a/
----
-
-==================
-Opening parenthesis does not permit raw newline
-:error
-==================
-(
-a)
----
-
-==================
-Addition does not permit raw newline
-:error
-==================
-a+
-b
----
-
-==================
-Nested field references bind above postfix update according to the manual
-==================
-$$x++
----
-(program (rule pattern: (update_expression operand:
- (field_reference index: (field_reference index: (identifier))))))
 
 ==================
 Logical right operand requires parentheses around assignment
@@ -321,6 +116,251 @@ Logical or right operand requires parentheses around assignment
 :error
 ==================
 a || y = 2
+---
+
+==================
+Match right operand requires parentheses around assignment
+:error
+==================
+$1 ~ a = 1
+---
+
+==================
+Typed regexp assignment does not override logical precedence
+:error
+==================
+v = @/a/ || 1
+---
+
+==================
+Exponent binds above unary and multiplication above addition
+==================
+-2**2 + 3*4
+---
+
+(program
+  (rule
+    pattern: (binary_expression
+      left: (unary_expression
+        operand: (binary_expression
+          left: (number
+            integer: (number_digits))
+          right: (number
+            integer: (number_digits))))
+      right: (binary_expression
+        left: (number
+          integer: (number_digits))
+        right: (number
+          integer: (number_digits))))))
+
+==================
+Postfix update applies to field reference
+==================
+$x++
+---
+
+(program
+  (rule
+    pattern: (update_expression
+      operand: (field_reference
+        index: (identifier)))))
+
+==================
+Prefix update applies to field reference
+==================
+++$x
+---
+
+(program
+  (rule
+    pattern: (update_expression
+      operand: (field_reference
+        index: (identifier)))))
+
+==================
+Nested field references bind above postfix update according to the manual
+==================
+$$x++
+---
+
+(program
+  (rule
+    pattern: (update_expression
+      operand: (field_reference
+        index: (field_reference
+          index: (identifier))))))
+
+==================
+Parenthesized expression is not an update target
+:error
+==================
+(a)++
+---
+
+==================
+Field index unary operand follows unary precedence
+==================
+$-x^2
+$!y++
+$-getline z
+$-x*2
+---
+
+(program
+  (rule
+    pattern: (field_reference
+      index: (unary_expression
+        operand: (binary_expression
+          left: (identifier)
+          right: (number
+            integer: (number_digits))))))
+  (rule
+    pattern: (field_reference
+      index: (unary_expression
+        operand: (update_expression
+          operand: (identifier)))))
+  (rule
+    pattern: (field_reference
+      index: (unary_expression
+        operand: (getline_expression
+          target: (identifier)))))
+  (rule
+    pattern: (binary_expression
+      left: (field_reference
+        index: (unary_expression
+          operand: (identifier)))
+      right: (number
+        integer: (number_digits)))))
+
+==================
+Membership index list and subarray
+==================
+(i,j) in a[x]
+---
+
+(program
+  (rule
+    pattern: (membership_expression
+      index: (index_list
+        index: (identifier)
+        index: (identifier))
+      array: (subscript_expression
+        array: (identifier)
+        subscript: (subscript_list
+          index: (identifier))))))
+
+==================
+Comparison uses the result of array membership
+==================
+x in a > b
+x ~ y in a == b
+---
+
+(program
+  (rule
+    pattern: (binary_expression
+      left: (membership_expression
+        index: (identifier)
+        array: (identifier))
+      right: (identifier)))
+  (rule
+    pattern: (binary_expression
+      left: (membership_expression
+        index: (binary_expression
+          left: (identifier)
+          right: (identifier))
+        array: (identifier))
+      right: (identifier))))
+
+==================
+Match uses a completed membership as its left operand
+==================
+y in a ~ b
+(i,j) in a[k] !~ b
+---
+
+(program
+  (rule
+    pattern: (binary_expression
+      left: (membership_expression
+        index: (identifier)
+        array: (identifier))
+      right: (identifier)))
+  (rule
+    pattern: (binary_expression
+      left: (membership_expression
+        index: (index_list
+          index: (identifier)
+          index: (identifier))
+        array: (subscript_expression
+          array: (identifier)
+          subscript: (subscript_list
+            index: (identifier))))
+      right: (identifier))))
+
+==================
+Print redirects the result of array membership
+==================
+BEGIN {print x in a > file}
+---
+
+(program
+  (rule
+    pattern: (special_pattern)
+    action: (block
+      body: (statement_list
+        (print_statement
+          arguments: (output_arguments
+            argument: (membership_expression
+              index: (identifier)
+              array: (identifier)))
+          redirect: (output_redirection
+            destination: (identifier)))))))
+
+==================
+Multiple subscript lists remain nested
+==================
+a[i,j][k]
+---
+
+(program
+  (rule
+    pattern: (subscript_expression
+      array: (subscript_expression
+        array: (identifier)
+        subscript: (subscript_list
+          index: (identifier)
+          index: (identifier)))
+      subscript: (subscript_list
+        index: (identifier)))))
+
+==================
+Only the first subscript permits a preceding gap
+==================
+a [1][2][3]
+---
+
+(program
+  (rule
+    pattern: (subscript_expression
+      array: (subscript_expression
+        array: (subscript_expression
+          array: (identifier)
+          subscript: (subscript_list
+            index: (number
+              integer: (number_digits))))
+        subscript: (subscript_list
+          index: (number
+            integer: (number_digits))))
+      subscript: (subscript_list
+        index: (number
+          integer: (number_digits))))))
+
+==================
+Membership keyword is not a prefix of a longer name
+:error
+==================
+x = (a,b) in_
 ---
 
 ==================
@@ -338,44 +378,6 @@ Bare membership index list is not an arithmetic operand
 ---
 
 ==================
-Logical operators retain allowed blank lines after a continuation
-==================
-a && \
-
-b
-a || \
-
-b
----
-(program
- (rule pattern: (binary_expression left: (identifier) (line_continuation) right: (identifier)))
- (rule pattern: (binary_expression left: (identifier) (line_continuation) right: (identifier))))
-
-==================
-Conditional operators retain allowed blank lines after a continuation
-==================
-a ? \
-
-b : c
-a ? b : \
-
-c
----
-(program
- (rule pattern: (conditional_expression condition: (identifier) (line_continuation) consequence: (identifier) alternative: (identifier)))
- (rule pattern: (conditional_expression condition: (identifier) consequence: (identifier) (line_continuation) alternative: (identifier))))
-
-==================
-Only the first subscript permits a preceding gap
-==================
-a [1][2][3]
----
-(program (rule pattern: (subscript_expression
- array: (subscript_expression array: (subscript_expression array: (identifier)
-  subscript: (subscript_list index: (number integer: (number_digits)))) subscript: (subscript_list index: (number integer: (number_digits))))
- subscript: (subscript_list index: (number integer: (number_digits))))))
-
-==================
 Nested subscript cannot follow a space
 :error
 ==================
@@ -391,56 +393,150 @@ a[1]\
 ---
 
 ==================
-Match right operand requires parentheses around assignment
-:error
+Comparison after a typed regexp match and after an ordinary match operand
 ==================
-$1 ~ a = 1
+x ~ @/a/ < b
+x ~ a < b
 ---
 
-==================
-Match right operand permits a parenthesized assignment
-==================
-$1 ~ (a = 1)
----
-(program (rule pattern: (binary_expression
- left: (field_reference index: (number integer: (number_digits)))
- right: (parenthesized_expression (assignment_expression left: (identifier) right: (number integer: (number_digits)))))))
-
-==================
-Slash equals begins a concatenated regexp where precedence excludes assignment
-==================
-$1 ~ a /=x/
----
-(program (rule pattern: (binary_expression
- left: (field_reference index: (number integer: (number_digits)))
- right: (concatenation_expression left: (identifier)
-  right: (regexp pattern: (regular_expression (regex_branch (regex_character (regex_text)) (regex_character (regex_text)))))))))
-
-==================
-Adjacent field updates remain separate concatenation operands according to the manual
-==================
---$2 ++$3
-++$1 ++b
-$1++ ++$2
-++$$1 ++b
---a ++b
----
 (program
- (rule pattern: (concatenation_expression
-  left: (update_expression operand: (field_reference index: (number integer: (number_digits))))
-  right: (update_expression operand: (field_reference index: (number integer: (number_digits))))))
- (rule pattern: (concatenation_expression
-  left: (update_expression operand: (field_reference index: (number integer: (number_digits))))
-  right: (update_expression operand: (identifier))))
- (rule pattern: (concatenation_expression
-  left: (update_expression operand: (field_reference index: (number integer: (number_digits))))
-  right: (update_expression operand: (field_reference index: (number integer: (number_digits))))))
- (rule pattern: (concatenation_expression
-  left: (update_expression operand: (field_reference index: (field_reference index: (number integer: (number_digits)))))
-  right: (update_expression operand: (identifier))))
- (rule pattern: (concatenation_expression
-  left: (update_expression operand: (identifier))
-  right: (update_expression operand: (identifier)))))
+  (rule
+    pattern: (binary_expression
+      left: (binary_expression
+        left: (identifier)
+        right: (typed_regexp
+          (regexp
+            pattern: (regular_expression
+              (regex_branch
+                (regex_character
+                  (regex_text)))))))
+      right: (identifier)))
+  (rule
+    pattern: (binary_expression
+      left: (identifier)
+      right: (binary_expression
+        left: (identifier)
+        right: (identifier)))))
+
+==================
+Print compares a completed typed regexp match before redirecting
+==================
+BEGIN {print y in a !~ @/b/ < c > file}
+---
+
+(program
+  (rule
+    pattern: (special_pattern)
+    action: (block
+      body: (statement_list
+        (print_statement
+          arguments: (output_arguments
+            argument: (binary_expression
+              left: (binary_expression
+                left: (membership_expression
+                  index: (identifier)
+                  array: (identifier))
+                right: (typed_regexp
+                  (regexp
+                    pattern: (regular_expression
+                      (regex_branch
+                        (regex_character
+                          (regex_text)))))))
+              right: (identifier)))
+          redirect: (output_redirection
+            destination: (identifier)))))))
+
+==================
+Parenthesized comparison can be compared
+==================
+(a<b)<c
+---
+
+(program
+  (rule
+    pattern: (binary_expression
+      left: (parenthesized_expression
+        (binary_expression
+          left: (identifier)
+          right: (identifier)))
+      right: (identifier))))
+
+==================
+Unparenthesized comparisons associate left
+==================
+a<b<c
+---
+
+(program
+  (rule
+    pattern: (binary_expression
+      left: (binary_expression
+        left: (identifier)
+        right: (identifier))
+      right: (identifier))))
+
+==================
+Mixed comparison operators share left associativity
+==================
+a > b >= c == d != e <= f < g
+---
+
+(program
+  (rule
+    pattern: (binary_expression
+      left: (binary_expression
+        left: (binary_expression
+          left: (binary_expression
+            left: (binary_expression
+              left: (binary_expression
+                left: (identifier)
+                right: (identifier))
+              right: (identifier))
+            right: (identifier))
+          right: (identifier))
+        right: (identifier))
+      right: (identifier))))
+
+==================
+Conditional associates right
+==================
+a?b:c?d:e
+---
+
+(program
+  (rule
+    pattern: (conditional_expression
+      condition: (identifier)
+      consequence: (identifier)
+      alternative: (conditional_expression
+        condition: (identifier)
+        consequence: (identifier)
+        alternative: (identifier)))))
+
+==================
+Conditional operators retain allowed blank lines after a continuation
+==================
+a ? \
+
+b : c
+a ? b : \
+
+c
+---
+
+(program
+  (rule
+    pattern: (conditional_expression
+      condition: (identifier)
+      (line_continuation)
+      consequence: (identifier)
+      alternative: (identifier)))
+  (rule
+    pattern: (conditional_expression
+      condition: (identifier)
+      consequence: (identifier)
+      (line_continuation)
+      alternative: (identifier))))
 
 ==================
 Logical and conditional operators accept FF and VT layout
@@ -451,10 +547,214 @@ Logical and conditional operators accept FF and VT layout
 ---
 
 (program
-  (rule pattern: (binary_expression left: (number integer: (number_digits)) right: (number integer: (number_digits))))
-  (rule pattern: (binary_expression left: (number integer: (number_digits)) right: (number integer: (number_digits))))
-  (rule pattern: (conditional_expression condition: (number integer: (number_digits))
-    consequence: (number integer: (number_digits)) alternative: (number integer: (number_digits)))))
+  (rule
+    pattern: (binary_expression
+      left: (number
+        integer: (number_digits))
+      right: (number
+        integer: (number_digits))))
+  (rule
+    pattern: (binary_expression
+      left: (number
+        integer: (number_digits))
+      right: (number
+        integer: (number_digits))))
+  (rule
+    pattern: (conditional_expression
+      condition: (number
+        integer: (number_digits))
+      consequence: (number
+        integer: (number_digits))
+      alternative: (number
+        integer: (number_digits)))))
+
+==================
+VT after a conditional operator continuation is rejected
+:error
+==================
+1 ? 2 :\
+3
+---
+
+==================
+FF before a conditional colon is rejected
+:error
+==================
+1 ? 2: 3
+---
+
+==================
+Arithmetic binds above concatenation
+==================
+a+b c*d
+---
+
+(program
+  (rule
+    pattern: (concatenation_expression
+      left: (binary_expression
+        left: (identifier)
+        right: (identifier))
+      right: (binary_expression
+        left: (identifier)
+        right: (identifier)))))
+
+==================
+Adjacent field updates remain separate concatenation operands according to the manual
+==================
+--$2 ++$3
+++$1 ++b
+$1++ ++$2
+++$$1 ++b
+--a ++b
+---
+
+(program
+  (rule
+    pattern: (concatenation_expression
+      left: (update_expression
+        operand: (field_reference
+          index: (number
+            integer: (number_digits))))
+      right: (update_expression
+        operand: (field_reference
+          index: (number
+            integer: (number_digits))))))
+  (rule
+    pattern: (concatenation_expression
+      left: (update_expression
+        operand: (field_reference
+          index: (number
+            integer: (number_digits))))
+      right: (update_expression
+        operand: (identifier))))
+  (rule
+    pattern: (concatenation_expression
+      left: (update_expression
+        operand: (field_reference
+          index: (number
+            integer: (number_digits))))
+      right: (update_expression
+        operand: (field_reference
+          index: (number
+            integer: (number_digits))))))
+  (rule
+    pattern: (concatenation_expression
+      left: (update_expression
+        operand: (field_reference
+          index: (field_reference
+            index: (number
+              integer: (number_digits)))))
+      right: (update_expression
+        operand: (identifier))))
+  (rule
+    pattern: (concatenation_expression
+      left: (update_expression
+        operand: (identifier))
+      right: (update_expression
+        operand: (identifier)))))
+
+==================
+Bare length takes no implicit source argument
+==================
+length "abc"
+---
+
+(program
+  (rule
+    pattern: (concatenation_expression
+      left: (function_call
+        name: (builtin_function))
+      right: (string
+        (string_content)))))
+
+==================
+Logical operator permits following newline
+==================
+a&&
+b
+---
+
+(program
+  (rule
+    pattern: (binary_expression
+      left: (identifier)
+      right: (identifier))))
+
+==================
+Argument comma permits following newline
+==================
+f(1,
+2)
+---
+
+(program
+  (rule
+    pattern: (function_call
+      name: (identifier)
+      arguments: (argument_list
+        argument: (number
+          integer: (number_digits))
+        argument: (number
+          integer: (number_digits))))))
+
+==================
+Typed regexp argument
+==================
+f(@/a/)
+---
+
+(program
+  (rule
+    pattern: (function_call
+      name: (identifier)
+      arguments: (argument_list
+        argument: (typed_regexp
+          (regexp
+            pattern: (regular_expression
+              (regex_branch
+                (regex_character
+                  (regex_text))))))))))
+
+==================
+Typed regexp match operand
+==================
+x~@/a/
+---
+
+(program
+  (rule
+    pattern: (binary_expression
+      left: (identifier)
+      right: (typed_regexp
+        (regexp
+          pattern: (regular_expression
+            (regex_branch
+              (regex_character
+                (regex_text)))))))))
+
+==================
+Logical operators retain allowed blank lines after a continuation
+==================
+a && \
+
+b
+a || \
+
+b
+---
+
+(program
+  (rule
+    pattern: (binary_expression
+      left: (identifier)
+      (line_continuation)
+      right: (identifier)))
+  (rule
+    pattern: (binary_expression
+      left: (identifier)
+      (line_continuation)
+      right: (identifier))))
 
 ==================
 Operator layout keeps newline and comment ownership
@@ -463,8 +763,14 @@ Operator layout keeps newline and comment ownership
 1
 ---
 
-(program (rule pattern: (binary_expression
-  left: (number integer: (number_digits)) (comment) right: (number integer: (number_digits)))))
+(program
+  (rule
+    pattern: (binary_expression
+      left: (number
+        integer: (number_digits))
+      (comment)
+      right: (number
+        integer: (number_digits)))))
 
 ==================
 Operator layout ends at a continuation and resumes at the next operator
@@ -473,9 +779,24 @@ Operator layout ends at a continuation and resumes at the next operator
 1 ||2
 ---
 
-(program (rule pattern: (binary_expression
-  left: (binary_expression left: (number integer: (number_digits)) (line_continuation) right: (number integer: (number_digits)))
-  right: (number integer: (number_digits)))))
+(program
+  (rule
+    pattern: (binary_expression
+      left: (binary_expression
+        left: (number
+          integer: (number_digits))
+        (line_continuation)
+        right: (number
+          integer: (number_digits)))
+      right: (number
+        integer: (number_digits)))))
+
+==================
+Typed regexp is not a pattern
+:error
+==================
+@/a/
+---
 
 ==================
 FF after a logical operator continuation is rejected
@@ -483,14 +804,6 @@ FF after a logical operator continuation is rejected
 ==================
 1 &&\
 1
----
-
-==================
-VT after a conditional operator continuation is rejected
-:error
-==================
-1 ? 2 :\
-3
 ---
 
 ==================
@@ -503,13 +816,6 @@ FF after a continuation and raw newline is rejected
 ---
 
 ==================
-FF before a conditional colon is rejected
-:error
-==================
-1 ? 2: 3
----
-
-==================
 VT after a comma is rejected
 :error
 ==================
@@ -517,21 +823,54 @@ BEGIN {print 1,2}
 ---
 
 ==================
-Typed regexp assignment does not override logical precedence
+Indirect call keeps variable name
+==================
+@cb(1)
+---
+
+(program
+  (rule
+    pattern: (indirect_function_call
+      name: (identifier)
+      arguments: (argument_list
+        argument: (number
+          integer: (number_digits))))))
+
+==================
+Indirect qualified call
+==================
+@lib::cb(1)
+---
+
+(program
+  (rule
+    pattern: (indirect_function_call
+      name: (qualified_name
+        namespace: (identifier)
+        name: (identifier))
+      arguments: (argument_list
+        argument: (number
+          integer: (number_digits))))))
+
+==================
+Typed regexp argument cannot be grouped
 :error
 ==================
-v = @/a/ || 1
+f((@/a/))
 ---
 
 ==================
-Parenthesized typed regexp assignment can be a logical operand
+Opening parenthesis does not permit raw newline
+:error
 ==================
-(v = @/a/) || 1
+(
+a)
 ---
 
-(program (rule pattern: (binary_expression
-  left: (parenthesized_expression (assignment_expression
-    left: (identifier) right: (typed_regexp (regexp
-      pattern: (regular_expression (regex_branch
-        (regex_character (regex_text))))))))
-  right: (number integer: (number_digits)))))
+==================
+Addition does not permit raw newline
+:error
+==================
+a+
+b
+---

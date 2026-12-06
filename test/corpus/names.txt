@@ -8,13 +8,16 @@ BEGIN {print systime (3)}
 (program
   (function_definition
     name: (identifier)
-    parameters: (parameter_list (identifier))
+    parameters: (parameter_list
+      (identifier))
     body: (block
       body: (statement_list
         (return_statement
           value: (concatenation_expression
             left: (identifier)
-            right: (parenthesized_expression (number integer: (number_digits))))))))
+            right: (parenthesized_expression
+              (number
+                integer: (number_digits))))))))
   (rule
     pattern: (special_pattern)
     action: (block
@@ -23,7 +26,9 @@ BEGIN {print systime (3)}
           arguments: (output_arguments
             argument: (function_call
               name: (builtin_function)
-              arguments: (argument_list argument: (number integer: (number_digits))))))))))
+              arguments: (argument_list
+                argument: (number
+                  integer: (number_digits))))))))))
 
 ==================
 Directive text keeps ordinary backslashes and escaped quote distinct
@@ -35,11 +40,18 @@ d"
 ---
 
 (program
-  (include_directive path: (directive_string
-    (directive_text) (escape_sequence) (directive_text)
-    (line_continuation) (directive_text)))
-  (nsinclude_directive path: (directive_string))
-  (load_directive path: (directive_string (directive_text))))
+  (include_directive
+    path: (directive_string
+      (directive_text)
+      (escape_sequence)
+      (directive_text)
+      (line_continuation)
+      (directive_text)))
+  (nsinclude_directive
+    path: (directive_string))
+  (load_directive
+    path: (directive_string
+      (directive_text))))
 
 ==================
 Directive backslash pair cannot escape the following quote
@@ -49,9 +61,316 @@ Directive backslash pair cannot escape the following quote
 ---
 
 (program
-  (load_directive path: (directive_string (directive_text)))
-  (include_directive path: (directive_string
-    (directive_text) (escape_sequence) (directive_text))))
+  (load_directive
+    path: (directive_string
+      (directive_text)))
+  (include_directive
+    path: (directive_string
+      (directive_text)
+      (escape_sequence)
+      (directive_text))))
+
+==================
+Qualified function definition and call
+==================
+function lib::f(x) {return x}
+BEGIN {print lib::f(3), lib::f (3)}
+---
+
+(program
+  (function_definition
+    name: (qualified_name
+      namespace: (identifier)
+      name: (identifier))
+    parameters: (parameter_list
+      (identifier))
+    body: (block
+      body: (statement_list
+        (return_statement
+          value: (identifier)))))
+  (rule
+    pattern: (special_pattern)
+    action: (block
+      body: (statement_list
+        (print_statement
+          arguments: (output_arguments
+            argument: (function_call
+              name: (qualified_name
+                namespace: (identifier)
+                name: (identifier))
+              arguments: (argument_list
+                argument: (number
+                  integer: (number_digits))))
+            argument: (concatenation_expression
+              left: (qualified_name
+                namespace: (identifier)
+                name: (identifier))
+              right: (parenthesized_expression
+                (number
+                  integer: (number_digits))))))))))
+
+==================
+GNU keyword as explicit namespace component
+==================
+BEGIN {print switch::x, lib::switch}
+---
+
+(program
+  (rule
+    pattern: (special_pattern)
+    action: (block
+      body: (statement_list
+        (print_statement
+          arguments: (output_arguments
+            argument: (qualified_name
+              namespace: (identifier)
+              name: (identifier))
+            argument: (qualified_name
+              namespace: (identifier)
+              name: (identifier))))))))
+
+==================
+Underscore component before a quote is not a translation marker
+==================
+BEGIN {print lib::_"x"}
+---
+
+(program
+  (rule
+    pattern: (special_pattern)
+    action: (block
+      body: (statement_list
+        (print_statement
+          arguments: (output_arguments
+            argument: (concatenation_expression
+              left: (qualified_name
+                namespace: (identifier)
+                name: (identifier))
+              right: (string
+                (string_content)))))))))
+
+==================
+GNU builtin can be namespace directive operand according to the manual
+==================
+@namespace "gensub"
+---
+
+(program
+  (namespace_directive
+    name: (directive_string
+      (directive_text))))
+
+==================
+Namespace changes builtin classification and explicit awk qualifier restores it
+==================
+@namespace "lib"
+BEGIN {print systime (3), awk::systime (3)}
+---
+
+(program
+  (namespace_directive
+    name: (directive_string
+      (directive_text)))
+  (rule
+    pattern: (special_pattern)
+    action: (block
+      body: (statement_list
+        (print_statement
+          arguments: (output_arguments
+            argument: (concatenation_expression
+              left: (identifier)
+              right: (parenthesized_expression
+                (number
+                  integer: (number_digits))))
+            argument: (function_call
+              name: (qualified_name
+                namespace: (identifier)
+                name: (builtin_function))
+              arguments: (argument_list
+                argument: (number
+                  integer: (number_digits))))))))))
+
+==================
+Awk-qualified GNU builtin remains shadowed by a parameter
+==================
+@namespace "lib"
+function f(systime) {return awk::systime (3)}
+BEGIN {print awk::systime (3)}
+---
+
+(program
+  (namespace_directive
+    name: (directive_string
+      (directive_text)))
+  (function_definition
+    name: (identifier)
+    parameters: (parameter_list
+      (identifier))
+    body: (block
+      body: (statement_list
+        (return_statement
+          value: (concatenation_expression
+            left: (qualified_name
+              namespace: (identifier)
+              name: (identifier))
+            right: (parenthesized_expression
+              (number
+                integer: (number_digits))))))))
+  (rule
+    pattern: (special_pattern)
+    action: (block
+      body: (statement_list
+        (print_statement
+          arguments: (output_arguments
+            argument: (function_call
+              name: (qualified_name
+                namespace: (identifier)
+                name: (builtin_function))
+              arguments: (argument_list
+                argument: (number
+                  integer: (number_digits))))))))))
+
+==================
+Directive names remain ordinary outside a namespace operand
+==================
+include = include::namespace
+---
+
+(program
+  (rule
+    pattern: (assignment_expression
+      left: (identifier)
+      right: (qualified_name
+        namespace: (identifier)
+        name: (identifier)))))
+
+==================
+Directive names are ordinary in unqualified calls and non-awk components
+==================
+include(1)
+lib::load
+@include::f(1)
+@lib::namespace(1)
+@nsinclude_fn(1)
+awk::include_suffix
+---
+
+(program
+  (rule
+    pattern: (function_call
+      name: (identifier)
+      arguments: (argument_list
+        argument: (number
+          integer: (number_digits)))))
+  (rule
+    pattern: (qualified_name
+      namespace: (identifier)
+      name: (identifier)))
+  (rule
+    pattern: (indirect_function_call
+      name: (qualified_name
+        namespace: (identifier)
+        name: (identifier))
+      arguments: (argument_list
+        argument: (number
+          integer: (number_digits)))))
+  (rule
+    pattern: (indirect_function_call
+      name: (qualified_name
+        namespace: (identifier)
+        name: (identifier))
+      arguments: (argument_list
+        argument: (number
+          integer: (number_digits)))))
+  (rule
+    pattern: (indirect_function_call
+      name: (identifier)
+      arguments: (argument_list
+        argument: (number
+          integer: (number_digits)))))
+  (rule
+    pattern: (qualified_name
+      namespace: (identifier)
+      name: (identifier))))
+
+==================
+Directive parameters allow indirect calls inside their function
+==================
+function f(include) {return @include(1)}
+function g(load) {return @ load(1)}
+function h(namespace) {return @namespace(1)}
+function i(nsinclude) {return @nsinclude(1)}
+---
+
+(program
+  (function_definition
+    name: (identifier)
+    parameters: (parameter_list
+      (identifier))
+    body: (block
+      body: (statement_list
+        (return_statement
+          value: (indirect_function_call
+            name: (identifier)
+            arguments: (argument_list
+              argument: (number
+                integer: (number_digits))))))))
+  (function_definition
+    name: (identifier)
+    parameters: (parameter_list
+      (identifier))
+    body: (block
+      body: (statement_list
+        (return_statement
+          value: (indirect_function_call
+            name: (identifier)
+            arguments: (argument_list
+              argument: (number
+                integer: (number_digits))))))))
+  (function_definition
+    name: (identifier)
+    parameters: (parameter_list
+      (identifier))
+    body: (block
+      body: (statement_list
+        (return_statement
+          value: (indirect_function_call
+            name: (identifier)
+            arguments: (argument_list
+              argument: (number
+                integer: (number_digits))))))))
+  (function_definition
+    name: (identifier)
+    parameters: (parameter_list
+      (identifier))
+    body: (block
+      body: (statement_list
+        (return_statement
+          value: (indirect_function_call
+            name: (identifier)
+            arguments: (argument_list
+              argument: (number
+                integer: (number_digits)))))))))
+
+==================
+Keyword parameter shadows a simple name and leaves another namespace ordinary
+==================
+function f(switch) {return switch lib::switch}
+---
+
+(program
+  (function_definition
+    name: (identifier)
+    parameters: (parameter_list
+      (identifier))
+    body: (block
+      body: (statement_list
+        (return_statement
+          value: (concatenation_expression
+            left: (identifier)
+            right: (qualified_name
+              namespace: (identifier)
+              name: (identifier))))))))
 
 ==================
 Directive backslash pair cannot continue the line
@@ -69,41 +388,6 @@ Directive name is not a prefix of a longer name
 ---
 
 ==================
-Qualified function definition and call
-==================
-function lib::f(x) {return x}
-BEGIN {print lib::f(3), lib::f (3)}
----
-
-(program
-  (function_definition
-    name: (qualified_name namespace: (identifier) name: (identifier))
-    parameters: (parameter_list (identifier))
-    body: (block body: (statement_list (return_statement value: (identifier)))))
-  (rule pattern: (special_pattern)
-    action: (block body: (statement_list
-      (print_statement arguments: (output_arguments
-        argument: (function_call
-          name: (qualified_name namespace: (identifier) name: (identifier))
-          arguments: (argument_list argument: (number integer: (number_digits))))
-        argument: (concatenation_expression
-          left: (qualified_name namespace: (identifier) name: (identifier))
-          right: (parenthesized_expression (number integer: (number_digits))))))))))
-
-==================
-GNU keyword as explicit namespace component
-==================
-BEGIN {print switch::x, lib::switch}
----
-
-(program
-  (rule pattern: (special_pattern)
-    action: (block body: (statement_list
-      (print_statement arguments: (output_arguments
-        argument: (qualified_name namespace: (identifier) name: (identifier))
-        argument: (qualified_name namespace: (identifier) name: (identifier))))))))
-
-==================
 Standard builtin cannot be qualified
 :error
 ==================
@@ -116,20 +400,6 @@ Qualified name cannot contain a gap after separator
 ==================
 BEGIN {print lib:: x}
 ---
-
-==================
-Underscore component before a quote is not a translation marker
-==================
-BEGIN {print lib::_"x"}
----
-
-(program
-  (rule pattern: (special_pattern)
-    action: (block body: (statement_list
-      (print_statement arguments: (output_arguments
-        argument: (concatenation_expression
-          left: (qualified_name namespace: (identifier) name: (identifier))
-          right: (string (string_content)))))))))
 
 ==================
 Qualified parameter is rejected
@@ -146,70 +416,11 @@ GNU keyword cannot be namespace directive operand
 ---
 
 ==================
-GNU builtin can be namespace directive operand according to the manual
-==================
-@namespace "gensub"
----
-
-(program (namespace_directive name: (directive_string (directive_text))))
-
-==================
 Directive requires a separator or EOF after the operand
 :error
 ==================
 @namespace "lib" BEGIN {}
 ---
-
-==================
-Namespace changes builtin classification and explicit awk qualifier restores it
-==================
-@namespace "lib"
-BEGIN {print systime (3), awk::systime (3)}
----
-
-(program
-  (namespace_directive
-    name: (directive_string (directive_text)))
-  (rule
-    pattern: (special_pattern)
-    action: (block
-      body: (statement_list
-        (print_statement
-          arguments: (output_arguments
-            argument: (concatenation_expression
-              left: (identifier)
-              right: (parenthesized_expression (number integer: (number_digits))))
-            argument: (function_call
-              name: (qualified_name
-                namespace: (identifier)
-                name: (builtin_function))
-              arguments: (argument_list argument: (number integer: (number_digits))))))))))
-
-==================
-Awk-qualified GNU builtin remains shadowed by a parameter
-==================
-@namespace "lib"
-function f(systime) {return awk::systime (3)}
-BEGIN {print awk::systime (3)}
----
-(program
- (namespace_directive name: (directive_string (directive_text)))
- (function_definition name: (identifier) parameters: (parameter_list (identifier))
-  body: (block body: (statement_list (return_statement value:
-   (concatenation_expression left: (qualified_name namespace: (identifier) name: (identifier))
-    right: (parenthesized_expression (number integer: (number_digits))))))))
- (rule pattern: (special_pattern) action: (block body: (statement_list
-  (print_statement arguments: (output_arguments argument: (function_call
-   name: (qualified_name namespace: (identifier) name: (builtin_function))
-   arguments: (argument_list argument: (number integer: (number_digits))))))))))
-
-==================
-Directive names remain ordinary outside a namespace operand
-==================
-include = include::namespace
----
-(program (rule pattern: (assignment_expression left: (identifier)
- right: (qualified_name namespace: (identifier) name: (identifier)))))
 
 ==================
 Directive name include cannot be a namespace operand
@@ -238,24 +449,6 @@ Directive name namespace cannot be a namespace operand
 ==================
 @namespace "namespace"
 ---
-
-==================
-Directive names are ordinary in unqualified calls and non-awk components
-==================
-include(1)
-lib::load
-@include::f(1)
-@lib::namespace(1)
-@nsinclude_fn(1)
-awk::include_suffix
----
-(program
- (rule pattern: (function_call name: (identifier) arguments: (argument_list argument: (number integer: (number_digits)))))
- (rule pattern: (qualified_name namespace: (identifier) name: (identifier)))
- (rule pattern: (indirect_function_call name: (qualified_name namespace: (identifier) name: (identifier)) arguments: (argument_list argument: (number integer: (number_digits)))))
- (rule pattern: (indirect_function_call name: (qualified_name namespace: (identifier) name: (identifier)) arguments: (argument_list argument: (number integer: (number_digits)))))
- (rule pattern: (indirect_function_call name: (identifier) arguments: (argument_list argument: (number integer: (number_digits)))))
- (rule pattern: (qualified_name namespace: (identifier) name: (identifier))))
 
 ==================
 Explicit awk component reserves directive name include
@@ -321,37 +514,6 @@ function f(include) {return awk::include}
 ---
 
 ==================
-Directive parameters allow indirect calls inside their function
-==================
-function f(include) {return @include(1)}
-function g(load) {return @ load(1)}
-function h(namespace) {return @namespace(1)}
-function i(nsinclude) {return @nsinclude(1)}
----
-
-(program
-  (function_definition name: (identifier)
-    parameters: (parameter_list (identifier))
-    body: (block body: (statement_list (return_statement
-      value: (indirect_function_call name: (identifier)
-        arguments: (argument_list argument: (number integer: (number_digits))))))))
-  (function_definition name: (identifier)
-    parameters: (parameter_list (identifier))
-    body: (block body: (statement_list (return_statement
-      value: (indirect_function_call name: (identifier)
-        arguments: (argument_list argument: (number integer: (number_digits))))))))
-  (function_definition name: (identifier)
-    parameters: (parameter_list (identifier))
-    body: (block body: (statement_list (return_statement
-      value: (indirect_function_call name: (identifier)
-        arguments: (argument_list argument: (number integer: (number_digits))))))))
-  (function_definition name: (identifier)
-    parameters: (parameter_list (identifier))
-    body: (block body: (statement_list (return_statement
-      value: (indirect_function_call name: (identifier)
-        arguments: (argument_list argument: (number integer: (number_digits)))))))))
-
-==================
 Continuation after at sign does not unreserve a directive name
 :error
 ==================
@@ -393,17 +555,6 @@ Parameter cannot unreserve explicit awk keyword ENDFILE
 ==================
 function f(ENDFILE) {return awk::ENDFILE}
 ---
-
-==================
-Keyword parameter shadows a simple name and leaves another namespace ordinary
-==================
-function f(switch) {return switch lib::switch}
----
-(program (function_definition name: (identifier)
- parameters: (parameter_list (identifier))
- body: (block body: (statement_list (return_statement
-  value: (concatenation_expression left: (identifier)
-   right: (qualified_name namespace: (identifier) name: (identifier))))))))
 
 ==================
 Directive parameter does not unreserve another directive name

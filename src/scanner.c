@@ -969,7 +969,7 @@ static bool quoted_token(Scanner *scanner, TSLexer *lexer, const bool *valid) {
   return mark(lexer, valid, STRING_CONTENT);
 }
 
-// Recovery lacks parser context; accept only context-free boundaries.
+// Recovery accepts only context-free boundaries.
 static bool
 recovery_source(Scanner *scanner, TSLexer *lexer, const bool *valid) {
   if (lexer->lookahead == '@') return typed_marker(scanner, lexer);

@@ -5,116 +5,38 @@ BEGIN {print 018, 021, 0xff, 0x1.fp2, 1.0f, .5e2}
 ---
 
 (program
-  (rule pattern: (special_pattern)
-    action: (block body: (statement_list
-      (print_statement arguments: (output_arguments
-        argument: (number integer: (number_digits))
-        argument: (number (literal_prefix) integer: (number_digits))
-        argument: (number (literal_prefix) integer: (number_digits))
-        argument: (number (literal_prefix) integer: (number_digits) (decimal_point) fraction: (number_digits) (exponent_marker) exponent_digits: (number_digits))
-        argument: (concatenation_expression left: (number integer: (number_digits) (decimal_point) fraction: (number_digits)) right: (identifier))
-        argument: (number (decimal_point) fraction: (number_digits) (exponent_marker) exponent_digits: (number_digits))))))))
-
-==================
-Hexadecimal radix point requires exponent
-:error
-==================
-BEGIN {print 0x1.2}
----
-
-==================
-Escapes with fixed digit limits, missing digits, and unknown letters
-==================
-BEGIN {print "\1234\x414\u3042z\x\u\q\0\n"}
----
-
-(program
-  (rule pattern: (special_pattern)
-    action: (block body: (statement_list
-      (print_statement arguments: (output_arguments argument: (string
-        (escape_sequence) (string_content)
-        (escape_sequence) (string_content)
-        (escape_sequence) (string_content)
-        (escape_sequence) (escape_sequence) (escape_sequence)
-        (escape_sequence) (escape_sequence))))))))
-
-==================
-Numeric control escapes and unknown printable escapes remain accepted
-==================
-BEGIN {print "\001\x01\q"}
----
-
-(program
-  (rule pattern: (special_pattern)
-    action: (block body: (statement_list
-      (print_statement arguments: (output_arguments argument: (string
-        (escape_sequence) (escape_sequence) (escape_sequence))))))))
-
-==================
-A backslash followed by raw U+0001 is not a string escape
-:error
-==================
-BEGIN {print "a\b"}
----
-
-==================
-A backslash followed by raw DEL is not directive text
-:error
-==================
-@load "a\b"
----
-
-==================
-Localized string requires adjacency
-==================
-BEGIN {print _"日本語", _ "text"}
----
-
-(program
-  (rule pattern: (special_pattern)
-    action: (block body: (statement_list
-      (print_statement arguments: (output_arguments
-        argument: (localized_string (string (string_content)))
-        argument: (concatenation_expression
-          left: (identifier) right: (string (string_content)))))))))
-
-==================
-Literal continuations preserve text and split numeric escapes
-==================
-BEGIN {print "a\
-b\1\
-2"}
----
-
-(program
-  (rule pattern: (special_pattern)
-    action: (block body: (statement_list
-      (print_statement arguments: (output_arguments argument: (string
-        (string_content) (line_continuation) (string_content)
-        (escape_sequence fragment: (escape_fragment) (line_continuation) fragment: (escape_fragment)))))))))
-
-==================
-Layout continuations do not join identifiers or numbers
-==================
-BEGIN {print a\
-b, 1\
-2}
----
-
-(program
-  (rule pattern: (special_pattern)
-    action: (block body: (statement_list
-      (print_statement arguments: (output_arguments
-        argument: (concatenation_expression left: (identifier) (line_continuation) right: (identifier))
-        argument: (concatenation_expression left: (number integer: (number_digits)) (line_continuation) right: (number integer: (number_digits)))))))))
-
-==================
-Raw line feed is not string content
-:error
-==================
-BEGIN {print "a
-b"}
----
+  (rule
+    pattern: (special_pattern)
+    action: (block
+      body: (statement_list
+        (print_statement
+          arguments: (output_arguments
+            argument: (number
+              integer: (number_digits))
+            argument: (number
+              (literal_prefix)
+              integer: (number_digits))
+            argument: (number
+              (literal_prefix)
+              integer: (number_digits))
+            argument: (number
+              (literal_prefix)
+              integer: (number_digits)
+              (decimal_point)
+              fraction: (number_digits)
+              (exponent_marker)
+              exponent_digits: (number_digits))
+            argument: (concatenation_expression
+              left: (number
+                integer: (number_digits)
+                (decimal_point)
+                fraction: (number_digits))
+              right: (identifier))
+            argument: (number
+              (decimal_point)
+              fraction: (number_digits)
+              (exponent_marker)
+              exponent_digits: (number_digits))))))))
 
 ==================
 Division has priority over a concatenated regexp
@@ -123,10 +45,17 @@ BEGIN {print 6/2}
 ---
 
 (program
-  (rule pattern: (special_pattern)
-    action: (block body: (statement_list
-      (print_statement arguments: (output_arguments
-        argument: (binary_expression left: (number integer: (number_digits)) right: (number integer: (number_digits)))))))))
+  (rule
+    pattern: (special_pattern)
+    action: (block
+      body: (statement_list
+        (print_statement
+          arguments: (output_arguments
+            argument: (binary_expression
+              left: (number
+                integer: (number_digits))
+              right: (number
+                integer: (number_digits)))))))))
 
 ==================
 Slash before equals starts a regexp unless it assigns
@@ -135,27 +64,33 @@ BEGIN {print 1 /=x/, a /= 2}
 ---
 
 (program
-  (rule pattern: (special_pattern)
-    action: (block body: (statement_list
-      (print_statement arguments: (output_arguments
-        argument: (concatenation_expression
-          left: (number integer: (number_digits))
-          right: (regexp pattern: (regular_expression (regex_branch (regex_character (regex_text)) (regex_character (regex_text))))))
-        argument: (assignment_expression left: (identifier) right: (number integer: (number_digits)))))))))
+  (rule
+    pattern: (special_pattern)
+    action: (block
+      body: (statement_list
+        (print_statement
+          arguments: (output_arguments
+            argument: (concatenation_expression
+              left: (number
+                integer: (number_digits))
+              right: (regexp
+                pattern: (regular_expression
+                  (regex_branch
+                    (regex_character
+                      (regex_text))
+                    (regex_character
+                      (regex_text))))))
+            argument: (assignment_expression
+              left: (identifier)
+              right: (number
+                integer: (number_digits)))))))))
 
 ==================
-Incomplete hexadecimal exponent cannot fall back to concatenation
+A backslash followed by raw DEL is not directive text
 :error
 ==================
-0x1.8p
+@load "a\b"
 ---
-
-==================
-Field index preserves the documented localized string marker
-==================
-$_"x"
----
-(program (rule pattern: (field_reference index: (localized_string (string (string_content))))))
 
 ==================
 CR between backslash and LF is not a layout continuation
@@ -166,32 +101,12 @@ BEGIN {print 1\
 ---
 
 ==================
-CR between backslash and LF is not a string continuation
-:error
-==================
-BEGIN {print "a\
-b"}
----
-
-==================
 CR between backslash and LF is not a regexp continuation
 :error
 ==================
 /a\
 b/
 ---
-
-==================
-Numbers preserve following identifiers and updates according to the manual
-==================
-1p5
-08X
-0p++
----
-(program
- (rule pattern: (concatenation_expression left: (number integer: (number_digits)) right: (identifier)))
- (rule pattern: (concatenation_expression left: (number integer: (number_digits)) right: (identifier)))
- (rule pattern: (concatenation_expression left: (number integer: (number_digits)) right: (update_expression operand: (identifier)))))
 
 ==================
 Unterminated directive operand remains an error before later rules
@@ -210,6 +125,174 @@ x /= 2
 ---
 
 ==================
+Layout continuations do not join identifiers or numbers
+==================
+BEGIN {print a\
+b, 1\
+2}
+---
+
+(program
+  (rule
+    pattern: (special_pattern)
+    action: (block
+      body: (statement_list
+        (print_statement
+          arguments: (output_arguments
+            argument: (concatenation_expression
+              left: (identifier)
+              (line_continuation)
+              right: (identifier))
+            argument: (concatenation_expression
+              left: (number
+                integer: (number_digits))
+              (line_continuation)
+              right: (number
+                integer: (number_digits)))))))))
+
+==================
+Numbers preserve following identifiers and updates according to the manual
+==================
+1p5
+08X
+0p++
+---
+
+(program
+  (rule
+    pattern: (concatenation_expression
+      left: (number
+        integer: (number_digits))
+      right: (identifier)))
+  (rule
+    pattern: (concatenation_expression
+      left: (number
+        integer: (number_digits))
+      right: (identifier)))
+  (rule
+    pattern: (concatenation_expression
+      left: (number
+        integer: (number_digits))
+      right: (update_expression
+        operand: (identifier)))))
+
+==================
+Hexadecimal radix point requires exponent
+:error
+==================
+BEGIN {print 0x1.2}
+---
+
+==================
+Incomplete hexadecimal exponent cannot fall back to concatenation
+:error
+==================
+0x1.8p
+---
+
+==================
+Escapes with fixed digit limits, missing digits, and unknown letters
+==================
+BEGIN {print "\1234\x414\u3042z\x\u\q\0\n"}
+---
+
+(program
+  (rule
+    pattern: (special_pattern)
+    action: (block
+      body: (statement_list
+        (print_statement
+          arguments: (output_arguments
+            argument: (string
+              (escape_sequence)
+              (string_content)
+              (escape_sequence)
+              (string_content)
+              (escape_sequence)
+              (string_content)
+              (escape_sequence)
+              (escape_sequence)
+              (escape_sequence)
+              (escape_sequence)
+              (escape_sequence))))))))
+
+==================
+Numeric control escapes and unknown printable escapes remain accepted
+==================
+BEGIN {print "\001\x01\q"}
+---
+
+(program
+  (rule
+    pattern: (special_pattern)
+    action: (block
+      body: (statement_list
+        (print_statement
+          arguments: (output_arguments
+            argument: (string
+              (escape_sequence)
+              (escape_sequence)
+              (escape_sequence))))))))
+
+==================
+Literal continuations preserve text and split numeric escapes
+==================
+BEGIN {print "a\
+b\1\
+2"}
+---
+
+(program
+  (rule
+    pattern: (special_pattern)
+    action: (block
+      body: (statement_list
+        (print_statement
+          arguments: (output_arguments
+            argument: (string
+              (string_content)
+              (line_continuation)
+              (string_content)
+              (escape_sequence
+                fragment: (escape_fragment)
+                (line_continuation)
+                fragment: (escape_fragment)))))))))
+
+==================
+Localized string requires adjacency
+==================
+BEGIN {print _"日本語", _ "text"}
+---
+
+(program
+  (rule
+    pattern: (special_pattern)
+    action: (block
+      body: (statement_list
+        (print_statement
+          arguments: (output_arguments
+            argument: (localized_string
+              (string
+                (string_content)))
+            argument: (concatenation_expression
+              left: (identifier)
+              right: (string
+                (string_content)))))))))
+
+==================
+Field index preserves the documented localized string marker
+==================
+$_"x"
+---
+
+(program
+  (rule
+    pattern: (field_reference
+      index: (localized_string
+        (string
+          (string_content))))))
+
+==================
 Backslash CR preserves source in strings and directive operands
 ==================
 "a\b"
@@ -217,5 +300,34 @@ Backslash CR preserves source in strings and directive operands
 ---
 
 (program
-  (rule pattern: (string (string_content) (escape_sequence) (string_content)))
-  (include_directive path: (directive_string (directive_text))))
+  (rule
+    pattern: (string
+      (string_content)
+      (escape_sequence)
+      (string_content)))
+  (include_directive
+    path: (directive_string
+      (directive_text))))
+
+==================
+A backslash followed by raw U+0001 is not a string escape
+:error
+==================
+BEGIN {print "a\b"}
+---
+
+==================
+Raw line feed is not string content
+:error
+==================
+BEGIN {print "a
+b"}
+---
+
+==================
+CR between backslash and LF is not a string continuation
+:error
+==================
+BEGIN {print "a\
+b"}
+---

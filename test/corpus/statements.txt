@@ -5,7 +5,25 @@ BEGIN {; ; print 1;
 printf;}
 ---
 
-(program (rule pattern: (special_pattern) action: (block body: (statement_list (empty_statement) (empty_statement) (print_statement arguments: (output_arguments argument: (number integer: (number_digits)))) (printf_statement)))))
+(program
+  (rule
+    pattern: (special_pattern)
+    action: (block
+      body: (statement_list
+        (empty_statement)
+        (empty_statement)
+        (print_statement
+          arguments: (output_arguments
+            argument: (number
+              integer: (number_digits))))
+        (printf_statement)))))
+
+==================
+Clause boundary does not replace a statement terminator
+:error
+==================
+BEGIN {switch(x) {case 1: print 1 case 2:}}
+---
 
 ==================
 Else belongs to the closest if
@@ -13,7 +31,23 @@ Else belongs to the closest if
 BEGIN {if(x) if(y) print 1; else print 2}
 ---
 
-(program (rule pattern: (special_pattern) action: (block body: (statement_list (if_statement condition: (identifier) consequence: (if_statement condition: (identifier) consequence: (print_statement arguments: (output_arguments argument: (number integer: (number_digits)))) alternative: (print_statement arguments: (output_arguments argument: (number integer: (number_digits))))))))))
+(program
+  (rule
+    pattern: (special_pattern)
+    action: (block
+      body: (statement_list
+        (if_statement
+          condition: (identifier)
+          consequence: (if_statement
+            condition: (identifier)
+            consequence: (print_statement
+              arguments: (output_arguments
+                argument: (number
+                  integer: (number_digits))))
+            alternative: (print_statement
+              arguments: (output_arguments
+                argument: (number
+                  integer: (number_digits))))))))))
 
 ==================
 If block and following statement are separate
@@ -22,7 +56,18 @@ BEGIN {if(x) {}
 print 1;}
 ---
 
-(program (rule pattern: (special_pattern) action: (block body: (statement_list (if_statement condition: (identifier) consequence: (block)) (print_statement arguments: (output_arguments argument: (number integer: (number_digits))))))))
+(program
+  (rule
+    pattern: (special_pattern)
+    action: (block
+      body: (statement_list
+        (if_statement
+          condition: (identifier)
+          consequence: (block))
+        (print_statement
+          arguments: (output_arguments
+            argument: (number
+              integer: (number_digits))))))))
 
 ==================
 Else may follow a newline
@@ -31,65 +76,15 @@ BEGIN {if(x) {}
 else {}}
 ---
 
-(program (rule pattern: (special_pattern) action: (block body: (statement_list (if_statement condition: (identifier) consequence: (block) alternative: (block))))))
-
-==================
-Empty for header does not synthesize expressions
-==================
-BEGIN {for(;;) break}
----
-
-(program (rule pattern: (special_pattern) action: (block body: (statement_list (for_statement body: (break_statement))))))
-
-==================
-For initializer and update accept output statements
-==================
-BEGIN {for(print 1;0;printf "%d",1) print 2}
----
-
-(program (rule pattern: (special_pattern) action: (block body: (statement_list (for_statement initializer: (print_statement arguments: (output_arguments argument: (number integer: (number_digits)))) condition: (number integer: (number_digits)) update: (printf_statement arguments: (output_arguments argument: (string (string_content)) argument: (number integer: (number_digits)))) body: (print_statement arguments: (output_arguments argument: (number integer: (number_digits)))))))))
-
-==================
-For initializer accepts delete
-==================
-BEGIN {for(delete a;0;) {}}
----
-
-(program (rule pattern: (special_pattern) action: (block body: (statement_list (for_statement initializer: (delete_statement target: (identifier)) condition: (number integer: (number_digits)) body: (block))))))
-
-==================
-For-in visits a subarray
-==================
-BEGIN {for(i in a[x]) print i}
----
-
-(program (rule pattern: (special_pattern) action: (block body: (statement_list (for_in_statement index: (identifier) array: (subscript_expression array: (identifier) subscript: (subscript_list index: (identifier))) body: (print_statement arguments: (output_arguments argument: (identifier))))))))
-
-==================
-Membership can be a classic for initializer
-==================
-BEGIN {for(i in a;0;) {}}
----
-
-(program (rule pattern: (special_pattern) action: (block body: (statement_list (for_statement initializer: (membership_expression index: (identifier) array: (identifier)) condition: (number integer: (number_digits)) body: (block))))))
-
-==================
-Do owns trailing while and condition
-==================
-BEGIN {do {x++} while(x<3);}
----
-
-(program (rule pattern: (special_pattern) action: (block body: (statement_list (do_statement body: (block body: (statement_list (expression_statement expression: (update_expression operand: (identifier))))) condition: (binary_expression left: (identifier) right: (number integer: (number_digits)))) (empty_statement)))))
-
-==================
-Do ends at its condition before a following statement
-==================
-BEGIN {do {} while(0) print 2}
----
-
-(program (rule pattern: (special_pattern) action: (block body: (statement_list
-  (do_statement body: (block) condition: (number integer: (number_digits)))
-  (print_statement arguments: (output_arguments argument: (number integer: (number_digits))))))))
+(program
+  (rule
+    pattern: (special_pattern)
+    action: (block
+      body: (statement_list
+        (if_statement
+          condition: (identifier)
+          consequence: (block)
+          alternative: (block))))))
 
 ==================
 Else follows a completed do without a semicolon
@@ -97,21 +92,21 @@ Else follows a completed do without a semicolon
 BEGIN {if(x) do {} while(0) else print 2}
 ---
 
-(program (rule pattern: (special_pattern) action: (block body: (statement_list
-  (if_statement condition: (identifier)
-    consequence: (do_statement body: (block) condition: (number integer: (number_digits)))
-    alternative: (print_statement arguments: (output_arguments argument: (number integer: (number_digits)))))))))
-
-==================
-Nested do statements retain their own trailing conditions
-==================
-BEGIN {do do ; while(x) while(y)}
----
-
-(program (rule pattern: (special_pattern) action: (block body: (statement_list
-  (do_statement
-    body: (do_statement body: (empty_statement) condition: (identifier))
-    condition: (identifier))))))
+(program
+  (rule
+    pattern: (special_pattern)
+    action: (block
+      body: (statement_list
+        (if_statement
+          condition: (identifier)
+          consequence: (do_statement
+            body: (block)
+            condition: (number
+              integer: (number_digits)))
+          alternative: (print_statement
+            arguments: (output_arguments
+              argument: (number
+                integer: (number_digits)))))))))
 
 ==================
 Semicolon after a do separates it from else
@@ -121,11 +116,118 @@ BEGIN {if(x) do {} while(0); else print 2}
 ---
 
 ==================
-Semicolon after a nested do cannot precede the outer while
+Else does not replace a simple-statement terminator
 :error
 ==================
-BEGIN {do do {} while(0); while(0)}
+BEGIN {if(x) print 1 else print 2}
 ---
+
+==================
+For initializer and update accept output statements
+==================
+BEGIN {for(print 1;0;printf "%d",1) print 2}
+---
+
+(program
+  (rule
+    pattern: (special_pattern)
+    action: (block
+      body: (statement_list
+        (for_statement
+          initializer: (print_statement
+            arguments: (output_arguments
+              argument: (number
+                integer: (number_digits))))
+          condition: (number
+            integer: (number_digits))
+          update: (printf_statement
+            arguments: (output_arguments
+              argument: (string
+                (string_content))
+              argument: (number
+                integer: (number_digits))))
+          body: (print_statement
+            arguments: (output_arguments
+              argument: (number
+                integer: (number_digits)))))))))
+
+==================
+For initializer accepts delete
+==================
+BEGIN {for(delete a;0;) {}}
+---
+
+(program
+  (rule
+    pattern: (special_pattern)
+    action: (block
+      body: (statement_list
+        (for_statement
+          initializer: (delete_statement
+            target: (identifier))
+          condition: (number
+            integer: (number_digits))
+          body: (block))))))
+
+==================
+For-in visits a subarray
+==================
+BEGIN {for(i in a[x]) print i}
+---
+
+(program
+  (rule
+    pattern: (special_pattern)
+    action: (block
+      body: (statement_list
+        (for_in_statement
+          index: (identifier)
+          array: (subscript_expression
+            array: (identifier)
+            subscript: (subscript_list
+              index: (identifier)))
+          body: (print_statement
+            arguments: (output_arguments
+              argument: (identifier))))))))
+
+==================
+Membership can be a classic for initializer
+==================
+BEGIN {for(i in a;0;) {}}
+---
+
+(program
+  (rule
+    pattern: (special_pattern)
+    action: (block
+      body: (statement_list
+        (for_statement
+          initializer: (membership_expression
+            index: (identifier)
+            array: (identifier))
+          condition: (number
+            integer: (number_digits))
+          body: (block))))))
+
+==================
+Do ends at its condition before a following statement
+==================
+BEGIN {do {} while(0) print 2}
+---
+
+(program
+  (rule
+    pattern: (special_pattern)
+    action: (block
+      body: (statement_list
+        (do_statement
+          body: (block)
+          condition: (number
+            integer: (number_digits)))
+        (print_statement
+          arguments: (output_arguments
+            argument: (number
+              integer: (number_digits))))))))
 
 ==================
 While header permits following newline
@@ -134,31 +236,77 @@ BEGIN {while(x)
 print x;}
 ---
 
-(program (rule pattern: (special_pattern) action: (block body: (statement_list (while_statement condition: (identifier) body: (print_statement arguments: (output_arguments argument: (identifier))))))))
+(program
+  (rule
+    pattern: (special_pattern)
+    action: (block
+      body: (statement_list
+        (while_statement
+          condition: (identifier)
+          body: (print_statement
+            arguments: (output_arguments
+              argument: (identifier))))))))
 
 ==================
-Delete preserves a multi-dimensional target
+Empty for header does not synthesize expressions
 ==================
-BEGIN {delete a[i][j]}
+BEGIN {for(;;) break}
 ---
 
-(program (rule pattern: (special_pattern) action: (block body: (statement_list (delete_statement target: (subscript_expression array: (subscript_expression array: (identifier) subscript: (subscript_list index: (identifier))) subscript: (subscript_list index: (identifier))))))))
+(program
+  (rule
+    pattern: (special_pattern)
+    action: (block
+      body: (statement_list
+        (for_statement
+          body: (break_statement))))))
 
 ==================
-Switch clauses retain separate bodies and constant structure
+Do owns trailing while and condition
 ==================
-BEGIN {switch(x) {case -1: print 1; break; case "a": default: print 2}}
+BEGIN {do {x++} while(x<3);}
 ---
 
-(program (rule pattern: (special_pattern) action: (block body: (statement_list (switch_statement value: (identifier) (case_clause value: (unary_expression operand: (number integer: (number_digits))) body: (statement_list (print_statement arguments: (output_arguments argument: (number integer: (number_digits)))) (break_statement))) (case_clause value: (string (string_content))) (default_clause body: (statement_list (print_statement arguments: (output_arguments argument: (number integer: (number_digits)))))))))))
+(program
+  (rule
+    pattern: (special_pattern)
+    action: (block
+      body: (statement_list
+        (do_statement
+          body: (block
+            body: (statement_list
+              (expression_statement
+                expression: (update_expression
+                  operand: (identifier)))))
+          condition: (binary_expression
+            left: (identifier)
+            right: (number
+              integer: (number_digits))))
+        (empty_statement)))))
 
 ==================
-Control-flow context validation is delegated to consumers
+Nested do statements retain their own trailing conditions
 ==================
-BEGIN {return; break; continue; next; nextfile; exit}
+BEGIN {do do ; while(x) while(y)}
 ---
 
-(program (rule pattern: (special_pattern) action: (block body: (statement_list (return_statement) (break_statement) (continue_statement) (next_statement) (nextfile_statement) (exit_statement)))))
+(program
+  (rule
+    pattern: (special_pattern)
+    action: (block
+      body: (statement_list
+        (do_statement
+          body: (do_statement
+            body: (empty_statement)
+            condition: (identifier))
+          condition: (identifier))))))
+
+==================
+Semicolon after a nested do cannot precede the outer while
+:error
+==================
+BEGIN {do do {} while(0); while(0)}
+---
 
 ==================
 For update does not accept exit
@@ -172,34 +320,6 @@ For-in index cannot be a subscript
 :error
 ==================
 BEGIN {for(a[i] in b) {}}
----
-
-==================
-Case value cannot be grouped
-:error
-==================
-BEGIN {switch(x) {case (1):}}
----
-
-==================
-Case value cannot be an arithmetic expression
-:error
-==================
-BEGIN {switch(x) {case 1+2:}}
----
-
-==================
-Clause boundary does not replace a statement terminator
-:error
-==================
-BEGIN {switch(x) {case 1: print 1 case 2:}}
----
-
-==================
-Else does not replace a simple-statement terminator
-:error
-==================
-BEGIN {if(x) print 1 else print 2}
 ---
 
 ==================
@@ -219,10 +339,110 @@ BEGIN {for (;;
 ---
 
 ==================
+Delete preserves a multi-dimensional target
+==================
+BEGIN {delete a[i][j]}
+---
+
+(program
+  (rule
+    pattern: (special_pattern)
+    action: (block
+      body: (statement_list
+        (delete_statement
+          target: (subscript_expression
+            array: (subscript_expression
+              array: (identifier)
+              subscript: (subscript_list
+                index: (identifier)))
+            subscript: (subscript_list
+              index: (identifier))))))))
+
+==================
+Control-flow context validation is delegated to consumers
+==================
+BEGIN {return; break; continue; next; nextfile; exit}
+---
+
+(program
+  (rule
+    pattern: (special_pattern)
+    action: (block
+      body: (statement_list
+        (return_statement)
+        (break_statement)
+        (continue_statement)
+        (next_statement)
+        (nextfile_statement)
+        (exit_statement)))))
+
+==================
+Switch clauses retain separate bodies and constant structure
+==================
+BEGIN {switch(x) {case -1: print 1; break; case "a": default: print 2}}
+---
+
+(program
+  (rule
+    pattern: (special_pattern)
+    action: (block
+      body: (statement_list
+        (switch_statement
+          value: (identifier)
+          (case_clause
+            value: (unary_expression
+              operand: (number
+                integer: (number_digits)))
+            body: (statement_list
+              (print_statement
+                arguments: (output_arguments
+                  argument: (number
+                    integer: (number_digits))))
+              (break_statement)))
+          (case_clause
+            value: (string
+              (string_content)))
+          (default_clause
+            body: (statement_list
+              (print_statement
+                arguments: (output_arguments
+                  argument: (number
+                    integer: (number_digits)))))))))))
+
+==================
 Case permits a positive numeric constant despite the interpreter crash
 ==================
 BEGIN {switch (3) {case +3: print 1}}
 ---
-(program (rule pattern: (special_pattern) action: (block body: (statement_list
- (switch_statement value: (number integer: (number_digits)) (case_clause value: (unary_expression operand: (number integer: (number_digits)))
-  body: (statement_list (print_statement arguments: (output_arguments argument: (number integer: (number_digits)))))))))))
+
+(program
+  (rule
+    pattern: (special_pattern)
+    action: (block
+      body: (statement_list
+        (switch_statement
+          value: (number
+            integer: (number_digits))
+          (case_clause
+            value: (unary_expression
+              operand: (number
+                integer: (number_digits)))
+            body: (statement_list
+              (print_statement
+                arguments: (output_arguments
+                  argument: (number
+                    integer: (number_digits)))))))))))
+
+==================
+Case value cannot be grouped
+:error
+==================
+BEGIN {switch(x) {case (1):}}
+---
+
+==================
+Case value cannot be an arithmetic expression
+:error
+==================
+BEGIN {switch(x) {case 1+2:}}
+---

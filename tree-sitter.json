@@ -7,9 +7,11 @@
       "scope": "source.awk",
       "path": ".",
       "file-types": ["awk"],
-      "injection-regex": "^(gawk|awk)$",
       "highlights": "queries/highlights.scm",
-      "external-files": ["src/tokens.h"]
+      "external-files": [
+        "src/tokens.h",
+        "src/tokens.json"
+      ]
     }
   ],
   "metadata": {
