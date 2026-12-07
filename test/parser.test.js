@@ -108,14 +108,14 @@ test("awk: unterminated literals parse deterministically and repairs restore fre
   ]);
 });
 
-test("awk: escaping bracket slashes repairs ordinary and typed regexps", () => {
-  for (const pattern of [
-    "/[/]/",
-    "/[]a/]/",
-    "/[[:alpha:]/]/",
-    "/[[.a.]/]/",
-    "/[[=a=]/]/",
-    "/]x[:[a/]/",
+test("awk: source brackets determine when a slash needs escaping in ordinary and typed regexps", () => {
+  for (const { pattern, status } of [
+    { pattern: "/[/]/", status: 0 },
+    { pattern: "/[]a/]/", status: 0 },
+    { pattern: "/[[:alpha:]/]/", status: 0 },
+    { pattern: "/[[.a.]/]/", status: 1 },
+    { pattern: "/[[=a=]/]/", status: 1 },
+    { pattern: "/]x[:[a/]/", status: 0 },
   ]) {
     for (const marker of ["", "@"]) {
       const prefix = `BEGIN {x = ${marker}`;
@@ -123,7 +123,7 @@ test("awk: escaping bracket slashes repairs ordinary and typed regexps", () => {
       const byte = prefix.length + pattern.indexOf("/", 1);
       const initial = prefix + pattern + suffix;
       const final = `${initial.slice(0, byte)}\\${initial.slice(byte)}`;
-      assert.equal(parse(initial).status, 1, initial);
+      assert.equal(parse(initial).status, status, initial);
       edited(initial, final, [{ byte, deleteBytes: 0, insert: "\\" }]);
       edited(final, final, [
         { byte, deleteBytes: 1, insert: "" },
@@ -292,6 +292,9 @@ test("numeric leaves partition the first literal at dialect-specific boundaries"
     0: ["0"],
     "018": ["018"],
     "0755e2": ["0755", "e", "2"],
+    "1p5": ["1", "p5"],
+    "08X": ["08", "X"],
+    "0x1.8p": ["0x", "1", ".", "8"],
     "1e2foo": ["1", "e", "2"],
   };
   for (const [source, parts] of Object.entries(spellings)) {

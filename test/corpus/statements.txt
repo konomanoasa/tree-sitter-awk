@@ -191,9 +191,16 @@ BEGIN {for(i in a[x]) print i}
               argument: (identifier))))))))
 
 ==================
-Membership can be a classic for initializer
+For-in header cannot continue as a classic for initializer
+:error
 ==================
 BEGIN {for(i in a;0;) {}}
+---
+
+==================
+Parenthesized membership can initialize a classic for loop
+==================
+BEGIN {for ((i in a);;) {}}
 ---
 
 (program
@@ -202,11 +209,10 @@ BEGIN {for(i in a;0;) {}}
     action: (block
       body: (statement_list
         (for_statement
-          initializer: (membership_expression
-            index: (identifier)
-            array: (identifier))
-          condition: (number
-            integer: (number_digits))
+          initializer: (parenthesized_expression
+            (membership_expression
+              index: (identifier)
+              array: (identifier)))
           body: (block))))))
 
 ==================
@@ -323,20 +329,41 @@ BEGIN {for(a[i] in b) {}}
 ---
 
 ==================
-For header semicolon does not permit an undocumented newline
-:error
+For condition may start on the next line
 ==================
 BEGIN {for (;
 0;) print 1}
 ---
 
+(program
+  (rule
+    pattern: (special_pattern)
+    action: (block
+      body: (statement_list
+        (for_statement
+          condition: (number
+            integer: (number_digits))
+          body: (print_statement
+            arguments: (output_arguments
+              argument: (number
+                integer: (number_digits)))))))))
+
 ==================
-For update cannot begin with an undocumented newline
-:error
+For update may start on the next line
 ==================
 BEGIN {for (;;
-) break}
+i++) break}
 ---
+
+(program
+  (rule
+    pattern: (special_pattern)
+    action: (block
+      body: (statement_list
+        (for_statement
+          update: (update_expression
+            operand: (identifier))
+          body: (break_statement))))))
 
 ==================
 Delete preserves a multi-dimensional target
@@ -410,28 +437,11 @@ BEGIN {switch(x) {case -1: print 1; break; case "a": default: print 2}}
                     integer: (number_digits)))))))))))
 
 ==================
-Case permits a positive numeric constant despite the interpreter crash
+Case rejects a numeric constant with an explicit plus sign
+:error
 ==================
 BEGIN {switch (3) {case +3: print 1}}
 ---
-
-(program
-  (rule
-    pattern: (special_pattern)
-    action: (block
-      body: (statement_list
-        (switch_statement
-          value: (number
-            integer: (number_digits))
-          (case_clause
-            value: (unary_expression
-              operand: (number
-                integer: (number_digits)))
-            body: (statement_list
-              (print_statement
-                arguments: (output_arguments
-                  argument: (number
-                    integer: (number_digits)))))))))))
 
 ==================
 Case value cannot be grouped

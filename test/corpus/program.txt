@@ -51,12 +51,26 @@ END {}
     action: (block)))
 
 ==================
-Strings remain valid patterns after directives
+String pattern cannot immediately follow a namespace directive
+:error
 ==================
 @namespace "lib"
 "x" {print 1}
+---
+
+==================
+Localized string pattern cannot immediately follow a directive
+:error
+==================
 @load "x"
 _"y" {print 2}
+---
+
+==================
+Parenthesized string pattern can follow a directive
+==================
+@namespace "lib"
+("x") {}
 ---
 
 (program
@@ -64,27 +78,10 @@ _"y" {print 2}
     name: (directive_string
       (directive_text)))
   (rule
-    pattern: (string
-      (string_content))
-    action: (block
-      body: (statement_list
-        (print_statement
-          arguments: (output_arguments
-            argument: (number
-              integer: (number_digits)))))))
-  (load_directive
-    path: (directive_string
-      (directive_text)))
-  (rule
-    pattern: (localized_string
+    pattern: (parenthesized_expression
       (string
         (string_content)))
-    action: (block
-      body: (statement_list
-        (print_statement
-          arguments: (output_arguments
-            argument: (number
-              integer: (number_digits))))))))
+    action: (block)))
 
 ==================
 Empty program
@@ -95,11 +92,18 @@ Empty program
 (program)
 
 ==================
-Same-line rules require the documented semicolon
-:error
+Action closing brace separates same-line rules
 ==================
 BEGIN {} BEGIN {}
 ---
+
+(program
+  (rule
+    pattern: (special_pattern)
+    action: (block))
+  (rule
+    pattern: (special_pattern)
+    action: (block)))
 
 ==================
 Special pattern requires an action

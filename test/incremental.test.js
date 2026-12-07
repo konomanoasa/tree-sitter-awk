@@ -35,11 +35,24 @@ test("awk: field-only ownership changes retain the fresh CST after edits", () =>
   ]);
 });
 
+test("awk: editing a field index reassigns the postfix update to the innermost field", () => {
+  edited("$x++", "$$x++", [{ byte: 0, deleteBytes: 0, insert: "$" }]);
+  edited("++$1 ++b", "++$$1 ++b", [{ byte: 2, deleteBytes: 0, insert: "$" }]);
+  edited("$$x++", "$$x+1", [{ byte: 4, deleteBytes: 1, insert: "1" }]);
+});
+
 test("awk: regex literal edits preserve text leaves through composite source changes", () => {
   const initial = String.raw`/\x5c\\./`;
   const final = "/\\x5c\\\\\\\n./";
   edited(initial, final, [{ byte: 7, deleteBytes: 0, insert: "\\\n" }]);
   edited(final, initial, [{ byte: 7, deleteBytes: 2, insert: "" }]);
+  for (const { source, withCr, byte } of [
+    { source: "/[[.\\.]]/", withCr: "/[[.\\\r.]]/", byte: 5 },
+    { source: "/\\x5c\\//", withCr: "/\\x5c\\\r//", byte: 6 },
+  ]) {
+    edited(source, withCr, [{ byte, deleteBytes: 0, insert: "\r" }]);
+    edited(withCr, source, [{ byte, deleteBytes: 1, insert: "" }]);
+  }
 });
 
 test("awk: repairing directive names restores ordinary and indirect qualified names", () => {
@@ -56,24 +69,18 @@ test("awk: repairing directive names restores ordinary and indirect qualified na
   }
 });
 
-test("awk: comparison chain edits retain fresh associativity and output redirection", () => {
-  for (const { initial, final, byte, insert } of [
-    { initial: "a < b", final: "a < b < c", byte: 5, insert: " < c" },
-    {
-      initial: "a < b | getline x",
-      final: "a < b | getline x >= c",
-      byte: 17,
-      insert: " >= c",
-    },
-    {
-      initial: "BEGIN {print a < b > out}",
-      final: "BEGIN {print a < b == c > out}",
-      byte: 18,
-      insert: " == c",
-    },
+test("awk: deleting a chained comparison restores the original operands and redirection", () => {
+  for (const { source, byte, comparison } of [
+    { source: "a < b", byte: 5, comparison: " < c" },
+    { source: "a < b | getline x", byte: 17, comparison: " >= c" },
+    { source: "BEGIN {print a < b > out}", byte: 18, comparison: " == c" },
   ]) {
-    edited(initial, final, [{ byte, deleteBytes: 0, insert }]);
-    edited(final, initial, [{ byte, deleteBytes: insert.length, insert: "" }]);
+    const insert = { byte, deleteBytes: 0, insert: comparison };
+    const remove = { byte, deleteBytes: comparison.length, insert: "" };
+    const broken = applyEdits(source, [insert]);
+    assert.equal(parse(source, [insert]).status, 1);
+    edited(broken.toString(), source, [remove]);
+    edited(source, source, [insert, remove]);
   }
 });
 
@@ -181,8 +188,16 @@ test("awk: edits after output parentheses reselect the owner of the parentheses"
 });
 
 test("awk: for-header edits switch between array iteration and a membership initializer", () => {
-  edited("BEGIN {for(i in a) {}}", "BEGIN {for(i in a;0;) {}}", [
-    { byte: 17, deleteBytes: 0, insert: ";0;" },
+  const loop = "BEGIN {for(i in a) {}}";
+  const membership = "BEGIN {for((i in a);0;) {}}";
+  const edits = [
+    { byte: 17, deleteBytes: 0, insert: ");0;" },
+    { byte: 11, deleteBytes: 0, insert: "(" },
+  ];
+  edited(loop, membership, edits);
+  edited(membership, loop, [
+    { byte: 11, deleteBytes: 1, insert: "" },
+    { byte: 17, deleteBytes: 4, insert: "" },
   ]);
 });
 
@@ -357,7 +372,7 @@ test("awk: repairs restore names literals and statement ownership across syntax 
     "function f(switch) {return switch}\nBEGIN {switch(x) {case @/a{1,2}/: print (a)+b;}}",
     'BEGIN {if(x) {print "é"}\nelse print /[[:alpha:]\\/]/; getline a[i] < file}',
     String.raw`BEGIN {x = @/\x28a\x29+?/; print (x), y > dest}`,
-    "BEGIN {for(i in a; i < 3; i++) {print a[i]} }",
+    "BEGIN {for((i in a); i < 3; i++) {print a[i]} }",
   ];
   for (const source of sources) {
     clean(source);
@@ -504,6 +519,14 @@ for (const { name, source } of sourcePreservationCases) {
 test("awk: field and getline edits reclassify the complete number", () => {
   for (const prefix of ["{print $", "{getline x < "]) {
     for (const { before, after, offset, removed, inserted } of [
+      { before: "1p", after: "1p5", offset: 2, removed: "", inserted: "5" },
+      {
+        before: "0x1.8p",
+        after: "0x1.8p2",
+        offset: 6,
+        removed: "",
+        inserted: "2",
+      },
       { before: "077", after: "078", offset: 2, removed: "7", inserted: "8" },
       {
         before: "0755",

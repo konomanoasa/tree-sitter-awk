@@ -166,11 +166,10 @@ static void recovery_retains_literal_boundaries_and_resumable_state(void) {
   };
   const RecoveryStep bracket[] = {
     {RX_COUNT, ERROR_SENTINEL, 0},
-    {ERROR_SENTINEL, ERROR_SENTINEL, 3},
-    {ERROR_SENTINEL, REGEXP_END, 4},
-    {IDENTIFIER, IDENTIFIER, 8},
+    {ERROR_SENTINEL, ERROR_SENTINEL, 6},
+    {ERROR_SENTINEL, REGEXP_END, 7},
   };
-  assert_recovery_steps(interval, "1}[/tail", bracket, 4);
+  assert_recovery_steps(interval, "1}[/]b/", bracket, 3);
   const RecoveryStep escaped[] = {
     {RX_COUNT, ERROR_SENTINEL, 0},
     {ERROR_SENTINEL, ERROR_SENTINEL, 2},
@@ -181,27 +180,33 @@ static void recovery_retains_literal_boundaries_and_resumable_state(void) {
   assert_recovery_steps(interval, "1}\\/b/", escaped, 5);
   const RecoveryStep first_bracket[] = {
     {RX_COUNT, ERROR_SENTINEL, 0},
-    {ERROR_SENTINEL, ERROR_SENTINEL, 1},
-    {ERROR_SENTINEL, REGEXP_END, 2},
+    {ERROR_SENTINEL, ERROR_SENTINEL, 5},
+    {ERROR_SENTINEL, REGEXP_END, 6},
   };
-  assert_recovery_steps(interval, "[/", first_bracket, 3);
+  assert_recovery_steps(interval, "[/]}b/", first_bracket, 3);
   const RecoveryStep continuation[] = {
     {RX_COUNT, ERROR_SENTINEL, 0},
     {ERROR_SENTINEL, ERROR_SENTINEL, 3},
     {ERROR_SENTINEL, LINE_CONTINUATION, 5},
-    {ERROR_SENTINEL, REGEXP_END, 6},
-  };
-  assert_recovery_steps(interval, "1}[\\\n/", continuation, 4);
-  const Scanner class = {
-    .literal = REGEXP,
-    .regexp = {.bracket = true, .form = ':', .form_phase = FORM_PAYLOAD},
-  };
-  const RecoveryStep class_steps[] = {
-    {RX_PAYLOAD, ERROR_SENTINEL, 0},
     {ERROR_SENTINEL, ERROR_SENTINEL, 7},
     {ERROR_SENTINEL, REGEXP_END, 8},
   };
-  assert_recovery_steps(class, "bogus:]/", class_steps, 3);
+  assert_recovery_steps(interval, "1}[\\\n/]/", continuation, 5);
+  const Scanner class = {
+    .literal = REGEXP,
+    .regexp = {
+      .host_depth = 2,
+      .bracket = true,
+      .form = ':',
+      .form_phase = FORM_PAYLOAD
+    },
+  };
+  const RecoveryStep class_steps[] = {
+    {RX_PAYLOAD, ERROR_SENTINEL, 0},
+    {ERROR_SENTINEL, ERROR_SENTINEL, 10},
+    {ERROR_SENTINEL, REGEXP_END, 11},
+  };
+  assert_recovery_steps(class, "bogus:]/]b/", class_steps, 3);
   const Scanner paired = {.literal = REGEXP, .regexp = {.host_escaped = true}};
   const RecoveryStep paired_steps[] = {
     {ERROR_SENTINEL, ERROR_SENTINEL, 1},
@@ -266,6 +271,14 @@ static void recovery_retains_literal_boundaries_and_resumable_state(void) {
 }
 
 static void resumed_tokens_match_uninterrupted_scanning(void) {
+  const enum Token field_update[] = {FIELD_POSTFIX, FIELD_DECREMENT};
+  assert_resumed_tokens(
+    "--",
+    field_update,
+    sizeof(field_update) / sizeof(*field_update)
+  );
+  const enum Token suffix[] = {NUMBER_BOUNDARY, NUMBER_INTEGER, NUMBER_SUFFIX};
+  assert_resumed_tokens("08X", suffix, sizeof(suffix) / sizeof(*suffix));
   const enum Token escape[] = {
     REGEXP_START,
     RX_CHARACTER,
@@ -280,6 +293,11 @@ static void resumed_tokens_match_uninterrupted_scanning(void) {
   };
   assert_resumed_tokens(
     "/a\\x2\\\nb/",
+    escape,
+    sizeof(escape) / sizeof(*escape)
+  );
+  assert_resumed_tokens(
+    "/a\\x2\\\r\nb/",
     escape,
     sizeof(escape) / sizeof(*escape)
   );
@@ -322,10 +340,14 @@ static void resumed_tokens_match_uninterrupted_scanning(void) {
     REGEX_RAW,
     RX_FORM_END,
     REGEX_RAW,
+    RX_CHARACTER,
+    REGEX_RAW,
+    RX_BRACKET_CLOSE,
+    REGEX_RAW,
     REGEXP_END
   };
   assert_resumed_tokens(
-    "/[^[:alpha:]/",
+    "/[^[:alpha:]/]/",
     bracket,
     sizeof(bracket) / sizeof(*bracket)
   );
@@ -344,10 +366,14 @@ static void resumed_tokens_match_uninterrupted_scanning(void) {
     ESCAPE,
     RX_FORM_END,
     REGEX_RAW,
+    RX_CHARACTER,
+    REGEX_RAW,
+    RX_BRACKET_CLOSE,
+    REGEX_RAW,
     REGEXP_END
   };
   assert_resumed_tokens(
-    "/[[:alpha\\x3a]/",
+    "/[[:alpha\\x3a]/]/",
     escaped_class_marker,
     sizeof(escaped_class_marker) / sizeof(*escaped_class_marker)
   );
@@ -682,23 +708,6 @@ static void closed_regexp_constructs_leave_only_regexp_state(void) {
     RX_BRACKET_CLOSE,
     REGEX_RAW
   };
-  const enum Token collating[] = {
-    REGEXP_START,
-    RX_BRACKET_OPEN,
-    REGEX_RAW,
-    RX_COLLATING_OPEN,
-    REGEX_RAW,
-    RX_COLLATING_MARKER,
-    REGEX_RAW,
-    RX_PAYLOAD,
-    REGEX_RAW,
-    RX_COLLATING_CLOSE,
-    REGEX_RAW,
-    RX_FORM_END,
-    REGEX_RAW,
-    RX_BRACKET_CLOSE,
-    REGEX_RAW
-  };
   const enum Token posix_class[] = {
     REGEXP_START,
     RX_BRACKET_OPEN,
@@ -723,13 +732,6 @@ static void closed_regexp_constructs_leave_only_regexp_state(void) {
     "/[^a]",
     negated,
     sizeof(negated) / sizeof(*negated),
-    state,
-    length
-  );
-  assert_state_after(
-    "/[[.a.]]",
-    collating,
-    sizeof(collating) / sizeof(*collating),
     state,
     length
   );

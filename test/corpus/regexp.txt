@@ -234,6 +234,28 @@ An interval cannot exceed the MinRX count limit
 ---
 
 ==================
+Escaped non-octal digit contributes to the interval count
+==================
+/a{1\9}/
+---
+
+(program
+  (rule
+    pattern: (regexp
+      pattern: (regular_expression
+        (regex_branch
+          (regex_repetition
+            operand: (regex_character
+              (regex_text))
+            quantifier: (regex_quantifier
+              interval: (regex_interval
+                opening: (regex_delimiter)
+                minimum: (regex_count
+                  (regex_digits)
+                  escape: (escape_sequence))
+                closing: (regex_delimiter)))))))))
+
+==================
 Interval maximum cannot be less than its minimum
 :error
 ==================
@@ -438,25 +460,11 @@ Outer bracket after an equivalence class may be a numeric escape
               escape: (escape_sequence))))))))
 
 ==================
-Numeric escape closes the outer bracket without hiding the closing slash
+Decoded closing bracket leaves the source bracket open
+:error
 ==================
 /[[:alpha:]\x5d/
 ---
-
-(program
-  (rule
-    pattern: (regexp
-      pattern: (regular_expression
-        (regex_branch
-          (regex_bracket_expression
-            opening: (regex_delimiter)
-            (regex_posix_class
-              opening: (regex_delimiter)
-              payload: (regex_class_name
-                (regex_text))
-              closing: (regex_delimiter))
-            closing: (regex_delimiter
-              escape: (escape_sequence))))))))
 
 ==================
 Collating symbol can be a range endpoint
@@ -757,9 +765,9 @@ Non-ASCII source remains one code point per collating payload
             closing: (regex_delimiter)))))))
 
 ==================
-GNU boundary escape is a literal character within brackets according to the manual
+GNU boundary escape has the range endpoint value of b inside a bracket
 ==================
-/[\y]/
+/[\y-c]/
 ---
 
 (program
@@ -769,9 +777,20 @@ GNU boundary escape is a literal character within brackets according to the manu
         (regex_branch
           (regex_bracket_expression
             opening: (regex_delimiter)
-            (regex_character
-              escape: (escape_sequence))
+            (regex_range
+              start: (regex_character
+                escape: (escape_sequence))
+              operator: (regex_operator)
+              end: (regex_character
+                (regex_text)))
             closing: (regex_delimiter)))))))
+
+==================
+Range ending in GNU boundary escape rejects a start above b
+:error
+==================
+/[c-\y]/
+---
 
 ==================
 Continuation after an opening bracket keeps the leading literal closing bracket
@@ -902,11 +921,27 @@ Raw slash ends an unclosed bracket after a literal opening bracket
 ---
 
 ==================
-Raw slash ends a bracket with a leading literal closing bracket
-:error
+Leading literal closing bracket preserves slash as a member
 ==================
 /[]x[/]/
 ---
+
+(program
+  (rule
+    pattern: (regexp
+      pattern: (regular_expression
+        (regex_branch
+          (regex_bracket_expression
+            opening: (regex_delimiter)
+            (regex_character
+              (regex_text))
+            (regex_character
+              (regex_text))
+            (regex_character
+              (regex_text))
+            (regex_character
+              (regex_text))
+            closing: (regex_delimiter)))))))
 
 ==================
 Reversed collating range endpoints are rejected
@@ -923,11 +958,31 @@ Equivalence class cannot end a range
 ---
 
 ==================
-Raw slash ends an unclosed bracket with nested literal opening brackets
-:error
+Raw class opening restores slash protection after an unmatched closing bracket
 ==================
 /]x[:[a/]/
 ---
+
+(program
+  (rule
+    pattern: (regexp
+      pattern: (regular_expression
+        (regex_branch
+          (regex_character
+            (regex_text))
+          (regex_character
+            (regex_text))
+          (regex_bracket_expression
+            opening: (regex_delimiter)
+            (regex_character
+              (regex_text))
+            (regex_character
+              (regex_text))
+            (regex_character
+              (regex_text))
+            (regex_character
+              (regex_text))
+            closing: (regex_delimiter)))))))
 
 ==================
 Raw slash after a continued character class ends the regexp
@@ -946,32 +1001,81 @@ Continuation inside a bracket does not quote a later slash
 ---
 
 ==================
-Raw slash in a bracket cannot be regexp text
-:error
+Raw slash is a bracket member
 ==================
 /[/]/
 ---
 
+(program
+  (rule
+    pattern: (regexp
+      pattern: (regular_expression
+        (regex_branch
+          (regex_bracket_expression
+            opening: (regex_delimiter)
+            (regex_character
+              (regex_text))
+            closing: (regex_delimiter)))))))
+
 ==================
-Raw slash after a character class cannot be regexp text
-:error
+Raw slash can follow a character class in a bracket
 ==================
 /[[:alpha:]/]/
 ---
 
+(program
+  (rule
+    pattern: (regexp
+      pattern: (regular_expression
+        (regex_branch
+          (regex_bracket_expression
+            opening: (regex_delimiter)
+            (regex_posix_class
+              opening: (regex_delimiter)
+              payload: (regex_class_name
+                (regex_text))
+              closing: (regex_delimiter))
+            (regex_character
+              (regex_text))
+            closing: (regex_delimiter)))))))
+
 ==================
-Typed regexp also requires escaping a bracket slash
-:error
+Typed regexp accepts a bracket slash
 ==================
 x = @/[/]/
 ---
 
+(program
+  (rule
+    pattern: (assignment_expression
+      left: (identifier)
+      right: (typed_regexp
+        (regexp
+          pattern: (regular_expression
+            (regex_branch
+              (regex_bracket_expression
+                opening: (regex_delimiter)
+                (regex_character
+                  (regex_text))
+                closing: (regex_delimiter)))))))))
+
 ==================
-Decoded backslash cannot quote a raw closing slash in a bracket
-:error
+Decoded backslash quotes a raw bracket slash
 ==================
 /[\x5c/]/
 ---
+
+(program
+  (rule
+    pattern: (regexp
+      pattern: (regular_expression
+        (regex_branch
+          (regex_bracket_expression
+            opening: (regex_delimiter)
+            (regex_character
+              escape: (escape_sequence)
+              (regex_text))
+            closing: (regex_delimiter)))))))
 
 ==================
 Escaped backslash quotes the backslash of a following regexp escape
@@ -1149,7 +1253,7 @@ Unicode escapes above 255 are literal question marks
             escape: (escape_sequence)))))))
 
 ==================
-Numeric backslash uses the documented GNU boundary operators
+Numeric backslash makes b a boundary and y a literal
 ==================
 /\x5cb\x5cy/
 ---
@@ -1159,10 +1263,10 @@ Numeric backslash uses the documented GNU boundary operators
     pattern: (regexp
       pattern: (regular_expression
         (regex_branch
-          (regex_character
+          (regex_anchor
             escape: (escape_sequence)
             (regex_text))
-          (regex_anchor
+          (regex_character
             escape: (escape_sequence)
             (regex_text)))))))
 
@@ -1343,33 +1447,11 @@ Hyphen after a range operator ends the range
             closing: (regex_delimiter)))))))
 
 ==================
-Quoted class openings do not hide the closing slash
+Nested source class openings require matching closing brackets
+:error
 ==================
 /[\x5c[:\x5c[:a]]/
 ---
-
-(program
-  (rule
-    pattern: (regexp
-      pattern: (regular_expression
-        (regex_branch
-          (regex_bracket_expression
-            opening: (regex_delimiter)
-            (regex_character
-              escape: (escape_sequence)
-              (regex_text))
-            (regex_character
-              (regex_text))
-            (regex_character
-              escape: (escape_sequence)
-              (regex_text))
-            (regex_character
-              (regex_text))
-            (regex_character
-              (regex_text))
-            closing: (regex_delimiter))
-          (regex_character
-            (regex_text)))))))
 
 ==================
 Empty regexp has no pattern

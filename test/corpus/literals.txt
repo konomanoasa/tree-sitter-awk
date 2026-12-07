@@ -93,20 +93,43 @@ A backslash followed by raw DEL is not directive text
 ---
 
 ==================
-CR between backslash and LF is not a layout continuation
-:error
+Backslash and CRLF continue an expression
 ==================
 BEGIN {print 1\
 +2}
 ---
 
+(program
+  (rule
+    pattern: (special_pattern)
+    action: (block
+      body: (statement_list
+        (print_statement
+          arguments: (output_arguments
+            argument: (binary_expression
+              left: (number
+                integer: (number_digits))
+              (line_continuation)
+              right: (number
+                integer: (number_digits)))))))))
+
 ==================
-CR between backslash and LF is not a regexp continuation
-:error
+Backslash and CRLF continue a regexp
 ==================
 /a\
 b/
 ---
+
+(program
+  (rule
+    pattern: (regexp
+      pattern: (regular_expression
+        (regex_branch
+          (regex_character
+            (regex_text))
+          (line_continuation)
+          (regex_character
+            (regex_text)))))))
 
 ==================
 Unterminated directive operand remains an error before later rules
@@ -151,30 +174,28 @@ b, 1\
                 integer: (number_digits)))))))))
 
 ==================
-Numbers preserve following identifiers and updates according to the manual
+Numeric suffixes belong to their numbers
 ==================
 1p5
 08X
-0p++
 ---
 
 (program
   (rule
-    pattern: (concatenation_expression
-      left: (number
-        integer: (number_digits))
-      right: (identifier)))
+    pattern: (number
+      integer: (number_digits)
+      (literal_suffix)))
   (rule
-    pattern: (concatenation_expression
-      left: (number
-        integer: (number_digits))
-      right: (identifier)))
-  (rule
-    pattern: (concatenation_expression
-      left: (number
-        integer: (number_digits))
-      right: (update_expression
-        operand: (identifier)))))
+    pattern: (number
+      integer: (number_digits)
+      (literal_suffix))))
+
+==================
+A numeric suffix cannot be updated
+:error
+==================
+0p++
+---
 
 ==================
 Hexadecimal radix point requires exponent
@@ -184,11 +205,20 @@ BEGIN {print 0x1.2}
 ---
 
 ==================
-Incomplete hexadecimal exponent cannot fall back to concatenation
-:error
+Incomplete hexadecimal exponent starts the following identifier
 ==================
 0x1.8p
 ---
+
+(program
+  (rule
+    pattern: (concatenation_expression
+      left: (number
+        (literal_prefix)
+        integer: (number_digits)
+        (decimal_point)
+        fraction: (number_digits))
+      right: (identifier))))
 
 ==================
 Escapes with fixed digit limits, missing digits, and unknown letters
@@ -280,20 +310,21 @@ BEGIN {print _"日本語", _ "text"}
                 (string_content)))))))))
 
 ==================
-Field index preserves the documented localized string marker
+Underscore is a field index before a concatenated string
 ==================
 $_"x"
 ---
 
 (program
   (rule
-    pattern: (field_reference
-      index: (localized_string
-        (string
-          (string_content))))))
+    pattern: (concatenation_expression
+      left: (field_reference
+        index: (identifier))
+      right: (string
+        (string_content)))))
 
 ==================
-Backslash CR preserves source in strings and directive operands
+Backslash CR includes the following escape code in strings
 ==================
 "a\b"
 @include "a\b"
@@ -303,8 +334,7 @@ Backslash CR preserves source in strings and directive operands
   (rule
     pattern: (string
       (string_content)
-      (escape_sequence)
-      (string_content)))
+      (escape_sequence)))
   (include_directive
     path: (directive_string
       (directive_text))))
@@ -325,9 +355,20 @@ b"}
 ---
 
 ==================
-CR between backslash and LF is not a string continuation
-:error
+Backslash and CRLF continue a string
 ==================
 BEGIN {print "a\
 b"}
 ---
+
+(program
+  (rule
+    pattern: (special_pattern)
+    action: (block
+      body: (statement_list
+        (print_statement
+          arguments: (output_arguments
+            argument: (string
+              (string_content)
+              (line_continuation)
+              (string_content))))))))

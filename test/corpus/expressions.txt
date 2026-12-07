@@ -48,26 +48,11 @@ $1 ~ (a = 1)
             integer: (number_digits)))))))
 
 ==================
-Slash equals begins a concatenated regexp where precedence excludes assignment
+Slash equals after a match operand begins an assignment
+:error
 ==================
 $1 ~ a /=x/
 ---
-
-(program
-  (rule
-    pattern: (binary_expression
-      left: (field_reference
-        index: (number
-          integer: (number_digits)))
-      right: (concatenation_expression
-        left: (identifier)
-        right: (regexp
-          pattern: (regular_expression
-            (regex_branch
-              (regex_character
-                (regex_text))
-              (regex_character
-                (regex_text)))))))))
 
 ==================
 Parenthesized typed regexp assignment can be a logical operand
@@ -105,32 +90,73 @@ x+=@/a/
 ---
 
 ==================
-Logical right operand requires parentheses around assignment
-:error
+Assignment can be the right operand of logical and
 ==================
 a && y = 2
 ---
 
-==================
-Logical or right operand requires parentheses around assignment
-:error
-==================
-a || y = 2
----
+(program
+  (rule
+    pattern: (binary_expression
+      left: (identifier)
+      right: (assignment_expression
+        left: (identifier)
+        right: (number
+          integer: (number_digits))))))
 
 ==================
-Match right operand requires parentheses around assignment
-:error
+Assignment on the right of logical or takes the following logical expression
+==================
+a || y = 2 && z
+---
+
+(program
+  (rule
+    pattern: (binary_expression
+      left: (identifier)
+      right: (assignment_expression
+        left: (identifier)
+        right: (binary_expression
+          left: (number
+            integer: (number_digits))
+          right: (identifier))))))
+
+==================
+Assignment can be the right operand of match
 ==================
 $1 ~ a = 1
 ---
 
+(program
+  (rule
+    pattern: (binary_expression
+      left: (field_reference
+        index: (number
+          integer: (number_digits)))
+      right: (assignment_expression
+        left: (identifier)
+        right: (number
+          integer: (number_digits))))))
+
 ==================
-Typed regexp assignment does not override logical precedence
-:error
+Typed regexp completes the assignment before logical or
 ==================
 v = @/a/ || 1
 ---
+
+(program
+  (rule
+    pattern: (binary_expression
+      left: (assignment_expression
+        left: (identifier)
+        right: (typed_regexp
+          (regexp
+            pattern: (regular_expression
+              (regex_branch
+                (regex_character
+                  (regex_text)))))))
+      right: (number
+        integer: (number_digits)))))
 
 ==================
 Exponent binds above unary and multiplication above addition
@@ -178,16 +204,16 @@ Prefix update applies to field reference
         index: (identifier)))))
 
 ==================
-Nested field references bind above postfix update according to the manual
+Nested field index consumes the inner field update
 ==================
 $$x++
 ---
 
 (program
   (rule
-    pattern: (update_expression
-      operand: (field_reference
-        index: (field_reference
+    pattern: (field_reference
+      index: (update_expression
+        operand: (field_reference
           index: (identifier))))))
 
 ==================
@@ -371,11 +397,21 @@ y in (a ~ b)
 ---
 
 ==================
-Bare membership index list is not an arithmetic operand
-:error
+Multidimensional membership can be an arithmetic operand
 ==================
 1 + (b,c) in d
 ---
+
+(program
+  (rule
+    pattern: (binary_expression
+      left: (number
+        integer: (number_digits))
+      right: (membership_expression
+        index: (index_list
+          index: (identifier)
+          index: (identifier))
+        array: (identifier)))))
 
 ==================
 Nested subscript cannot follow a space
@@ -462,40 +498,18 @@ Parenthesized comparison can be compared
       right: (identifier))))
 
 ==================
-Unparenthesized comparisons associate left
+Comparison operators cannot chain without parentheses
+:error
 ==================
 a<b<c
 ---
 
-(program
-  (rule
-    pattern: (binary_expression
-      left: (binary_expression
-        left: (identifier)
-        right: (identifier))
-      right: (identifier))))
-
 ==================
-Mixed comparison operators share left associativity
+Mixed comparisons also require parentheses
+:error
 ==================
 a > b >= c == d != e <= f < g
 ---
-
-(program
-  (rule
-    pattern: (binary_expression
-      left: (binary_expression
-        left: (binary_expression
-          left: (binary_expression
-            left: (binary_expression
-              left: (binary_expression
-                left: (identifier)
-                right: (identifier))
-              right: (identifier))
-            right: (identifier))
-          right: (identifier))
-        right: (identifier))
-      right: (identifier))))
 
 ==================
 Conditional associates right
@@ -514,29 +528,22 @@ a?b:c?d:e
         alternative: (identifier)))))
 
 ==================
-Conditional operators retain allowed blank lines after a continuation
+Conditional question mark rejects a blank line after continuation
+:error
 ==================
 a ? \
 
 b : c
+---
+
+==================
+Conditional colon rejects a blank line after continuation
+:error
+==================
 a ? b : \
 
 c
 ---
-
-(program
-  (rule
-    pattern: (conditional_expression
-      condition: (identifier)
-      (line_continuation)
-      consequence: (identifier)
-      alternative: (identifier)))
-  (rule
-    pattern: (conditional_expression
-      condition: (identifier)
-      consequence: (identifier)
-      (line_continuation)
-      alternative: (identifier))))
 
 ==================
 Logical and conditional operators accept FF and VT layout
@@ -600,11 +607,8 @@ a+b c*d
         right: (identifier)))))
 
 ==================
-Adjacent field updates remain separate concatenation operands according to the manual
+Nested field and variable updates take different concatenation operands
 ==================
---$2 ++$3
-++$1 ++b
-$1++ ++$2
 ++$$1 ++b
 --a ++b
 ---
@@ -614,45 +618,38 @@ $1++ ++$2
     pattern: (concatenation_expression
       left: (update_expression
         operand: (field_reference
-          index: (number
-            integer: (number_digits))))
-      right: (update_expression
-        operand: (field_reference
-          index: (number
-            integer: (number_digits))))))
-  (rule
-    pattern: (concatenation_expression
-      left: (update_expression
-        operand: (field_reference
-          index: (number
-            integer: (number_digits))))
-      right: (update_expression
-        operand: (identifier))))
-  (rule
-    pattern: (concatenation_expression
-      left: (update_expression
-        operand: (field_reference
-          index: (number
-            integer: (number_digits))))
-      right: (update_expression
-        operand: (field_reference
-          index: (number
-            integer: (number_digits))))))
-  (rule
-    pattern: (concatenation_expression
-      left: (update_expression
-        operand: (field_reference
-          index: (field_reference
-            index: (number
-              integer: (number_digits)))))
-      right: (update_expression
-        operand: (identifier))))
+          index: (update_expression
+            operand: (field_reference
+              index: (number
+                integer: (number_digits))))))
+      right: (identifier)))
   (rule
     pattern: (concatenation_expression
       left: (update_expression
         operand: (identifier))
       right: (update_expression
         operand: (identifier)))))
+
+==================
+Prefix decrement cannot target a post-incremented field
+:error
+==================
+--$2 ++$3
+---
+
+==================
+Prefix increment cannot consume a field with a trailing increment
+:error
+==================
+++$1 ++b
+---
+
+==================
+Two postfix updates cannot apply to the same field
+:error
+==================
+$1++ ++$2
+---
 
 ==================
 Bare length takes no implicit source argument
@@ -699,15 +696,15 @@ f(1,
           integer: (number_digits))))))
 
 ==================
-Typed regexp argument
+Length accepts a typed regexp argument
 ==================
-f(@/a/)
+length(@/a/)
 ---
 
 (program
   (rule
     pattern: (function_call
-      name: (identifier)
+      name: (builtin_function)
       arguments: (argument_list
         argument: (typed_regexp
           (regexp
@@ -734,27 +731,22 @@ x~@/a/
                 (regex_text)))))))))
 
 ==================
-Logical operators retain allowed blank lines after a continuation
+Logical and rejects a blank line after continuation
+:error
 ==================
 a && \
 
 b
+---
+
+==================
+Logical or rejects a blank line after continuation
+:error
+==================
 a || \
 
 b
 ---
-
-(program
-  (rule
-    pattern: (binary_expression
-      left: (identifier)
-      (line_continuation)
-      right: (identifier)))
-  (rule
-    pattern: (binary_expression
-      left: (identifier)
-      (line_continuation)
-      right: (identifier))))
 
 ==================
 Operator layout keeps newline and comment ownership

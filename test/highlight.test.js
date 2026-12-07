@@ -122,6 +122,18 @@ test("awk: continuations in split escapes and composite regexp literals keep the
   ]);
 });
 
+test("awk: numeric suffixes and adjacent identifiers have separate captures", () => {
+  check([
+    ["08X", "number"],
+    [" "],
+    ["1p5", "number"],
+    ["foo", "variable"],
+    [" "],
+    ["0x1.8", "number"],
+    ["p", "variable"],
+  ]);
+});
+
 test("awk: numeric regex symbols remain escapes and composite tails retain their roles", () => {
   check([
     ["/", "punctuation.delimiter"],

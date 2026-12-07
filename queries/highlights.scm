@@ -6,6 +6,7 @@
 
 [
   (literal_prefix)
+  (literal_suffix)
   (number_digits)
   (decimal_point)
   (exponent_marker)

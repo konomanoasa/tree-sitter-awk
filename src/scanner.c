@@ -19,8 +19,12 @@ typedef struct {
 typedef struct {
   uint32_t unit_left;
   bool unit_raw;
-  bool unit_backslash;
+  unsigned char paired_width;
   bool host_escaped;
+  int32_t host_depth;
+  bool host_first;
+  bool host_negated;
+  bool host_pending;
   uint32_t group_depth;
   bool bracket;
   bool bracket_first;
@@ -42,14 +46,16 @@ typedef struct {
   bool non_awk;
   bool qualified_awk;
   unsigned number;
+  uint32_t number_suffix_length;
   bool typed_slash;
+  bool field_postfix;
   Escape escape;
   Regexp regexp;
 } Scanner;
 
 typedef struct {
   TSLexer *lexer;
-  int32_t queue[2];
+  int32_t queue[3];
   unsigned size;
   uint32_t offset;
 } Reader;
@@ -60,7 +66,7 @@ typedef struct {
   uint32_t first_fragment;
   bool escaped;
   bool quoted;
-  bool paired;
+  unsigned char paired_width;
 } Character;
 
 static int32_t peek(Reader *reader, unsigned index) {
@@ -76,20 +82,25 @@ static int32_t peek(Reader *reader, unsigned index) {
 static int32_t take(Reader *reader) {
   int32_t result = peek(reader, 0);
   --reader->size;
-  if (reader->size) reader->queue[0] = reader->queue[1];
+  for (unsigned i = 0; i < reader->size; ++i)
+    reader->queue[i] = reader->queue[i + 1];
   if (result != -1) ++reader->offset;
   return result;
 }
 
-static bool continuation(Reader *reader) {
-  return peek(reader, 0) == '\\' && peek(reader, 1) == '\n';
+static unsigned escape_code_index(Reader *reader) {
+  return peek(reader, 1) == '\r' ? 2 : 1;
+}
+
+static unsigned continuation(Reader *reader) {
+  if (peek(reader, 0) != '\\') return 0;
+  unsigned index = escape_code_index(reader);
+  return peek(reader, index) == '\n' ? index + 1 : 0;
 }
 
 static void skip_continuations(Reader *reader) {
-  while (continuation(reader)) {
-    take(reader);
-    take(reader);
-  }
+  for (unsigned length; (length = continuation(reader));)
+    while (length--) take(reader);
 }
 
 static bool ascii_in(int32_t value, const char *set) {
@@ -177,6 +188,7 @@ static Character decode(Reader *reader) {
   result.length = reader->offset - start;
   if (result.value != '\\') return result;
   result.escaped = true;
+  if (peek(reader, 0) == '\r') take(reader);
   int32_t code = take(reader);
   result.value = code;
   result.length = reader->offset - start;
@@ -186,7 +198,7 @@ static Character decode(Reader *reader) {
     numeric_escape(reader, &result, code, start);
   } else if (ascii_in(code, controls)) {
     result.value = "\a\b\f\n\r\t\v"[strchr(controls, code) - controls];
-  } else {
+  } else if (!ascii_in(code, "89")) {
     result.quoted = true;
   }
   return result;
@@ -206,12 +218,23 @@ static void advance_escape(Scanner *scanner, uint32_t length) {
   if (scanner->literal == REGEXP) scanner->regexp.unit_left -= length;
 }
 
+static void host_escape(Regexp *regexp) {
+  regexp->host_negated = false;
+  regexp->host_first = false;
+  regexp->host_pending = false;
+}
+
+static bool host_bracket(const Regexp *regexp) {
+  return regexp->host_depth > 0;
+}
+
 static bool escape_start(Scanner *scanner, TSLexer *lexer, const bool *valid) {
   Escape *escape = &scanner->escape;
   bool split = escape->first_fragment != 0;
   uint32_t length = split ? escape->first_fragment : escape->left;
   for (uint32_t i = 0; i < length; ++i) lexer->advance(lexer, false);
   advance_escape(scanner, length);
+  host_escape(&scanner->regexp);
   escape->started = true;
   if (!split) scanner->escape = (Escape){0};
   return mark(lexer, valid, split ? ESCAPE_START : ESCAPE);
@@ -325,6 +348,7 @@ static bool scan_name(Scanner *scanner, TSLexer *lexer, const bool *valid) {
   bool reserved =
     name.word.kind == STANDARD_KEYWORD || name.word.kind == STANDARD_BUILTIN;
   if (
+    valid[TRANSLATION_MARKER] &&
     !qualified &&
     name.length == 1 &&
     name.text[0] == '_' &&
@@ -374,8 +398,7 @@ static bool namespace_name(Scanner *scanner, TSLexer *lexer) {
     take(&reader);
   }
   enum WordKind kind = word_kind(&name).kind;
-  if (!name.length || (kind != ORDINARY && kind != EXTENSION_BUILTIN))
-    return false;
+  if (!name.length || kind != ORDINARY) return false;
   scanner->non_awk = !awk_namespace(&name);
   return true;
 }
@@ -397,12 +420,14 @@ directive_content(Scanner *scanner, TSLexer *lexer, const bool *valid) {
   while (quoted_text(lexer)) {
     if (lexer->lookahead == '\\') {
       lexer->advance(lexer, false);
+      bool cr = lexer->lookahead == '\r';
+      if (cr) lexer->advance(lexer, false);
       if (invalid_quoted_escape(lexer->lookahead))
         return content && emit(lexer, valid, DIRECTIVE_TEXT);
       if (lexer->lookahead == '"' || lexer->lookahead == '\n') {
         if (content) return emit(lexer, valid, DIRECTIVE_TEXT);
         if (lexer->lookahead == '"') {
-          open_escape(scanner, 2, 0);
+          open_escape(scanner, cr ? 3 : 2, 0);
           return emit(lexer, valid, ESCAPE_PREPARE);
         }
         lexer->advance(lexer, false);
@@ -424,57 +449,92 @@ enum NumberParts {
   HAS_MARKER = 1u << 4,
   HAS_SIGN = 1u << 5,
   HAS_EXPONENT = 1u << 6,
-  HEX_NUMBER = 1u << 7,
+  HAS_SUFFIX = 1u << 7,
+  HEX_NUMBER = 1u << 8,
 };
 
-static unsigned number_shape(TSLexer *lexer) {
+static bool exponent(Reader *reader, bool *sign) {
+  *sign = ascii_in(peek(reader, 1), "+-");
+  if (digit(peek(reader, *sign ? 2 : 1), 10) < 0) return false;
+  take(reader);
+  if (*sign) take(reader);
+  do {
+    take(reader);
+  } while (digit(peek(reader, 0), 10) >= 0);
+  return true;
+}
+
+static unsigned number_shape(TSLexer *lexer, uint32_t *suffix_length) {
+  Reader reader = {.lexer = lexer};
   unsigned shape = 0;
-  unsigned base = 10;
-  bool octal = false;
-  if (lexer->lookahead == '0') {
-    lexer->advance(lexer, false);
-    shape = HAS_INTEGER;
-    if (lexer->lookahead == 'x' || lexer->lookahead == 'X') {
-      lexer->advance(lexer, false);
-      if (digit(lexer->lookahead, 16) < 0) return shape;
-      base = 16;
-      shape |= HEX_NUMBER | HAS_PREFIX;
-    } else {
-      octal = digit(lexer->lookahead, 8) >= 0;
-    }
+  bool leading_digit = digit(peek(&reader, 0), 10) >= 0;
+  bool octal = peek(&reader, 0) == '0';
+  bool hex = leading_digit && ascii_in(peek(&reader, 1), "xX");
+  uint32_t suffix_start = 0;
+  if (hex) {
+    if (digit(peek(&reader, 2), 16) < 0) return HAS_INTEGER;
+    take(&reader);
+    if (octal) shape = HEX_NUMBER | HAS_PREFIX;
+    else suffix_start = reader.offset;
+    take(&reader);
   }
-  while (digit(lexer->lookahead, base) >= 0) {
+  unsigned base = hex ? 16 : 10;
+  while (digit(peek(&reader, 0), base) >= 0) {
     shape |= HAS_INTEGER;
-    if (digit(lexer->lookahead, 8) < 0) octal = false;
-    lexer->advance(lexer, false);
+    if (digit(take(&reader), 8) < 0) octal = false;
   }
-  if (lexer->lookahead == '.') {
+  if (peek(&reader, 0) == '.') {
     shape |= HAS_POINT;
-    lexer->advance(lexer, false);
-    while (digit(lexer->lookahead, base) >= 0) {
+    take(&reader);
+    while (digit(peek(&reader, 0), base) >= 0) {
       shape |= HAS_FRACTION;
-      lexer->advance(lexer, false);
+      take(&reader);
     }
   }
   if (!(shape & (HAS_INTEGER | HAS_FRACTION))) return 0;
-  if (ascii_in(lexer->lookahead, base == 16 ? "pP" : "eE")) {
-    lexer->advance(lexer, false);
-    bool sign = lexer->lookahead == '+' || lexer->lookahead == '-';
-    if (sign) lexer->advance(lexer, false);
-    if (digit(lexer->lookahead, 10) >= 0) {
-      shape |= HAS_MARKER | HAS_EXPONENT;
-      if (sign) shape |= HAS_SIGN;
-    }
+  const char *markers = hex ? "pP" : "eE";
+  bool seen_marker = ascii_in(peek(&reader, 0), markers);
+  bool sign = false;
+  if (seen_marker && exponent(&reader, &sign)) {
+    shape |= HAS_MARKER | HAS_EXPONENT;
+    if (sign) shape |= HAS_SIGN;
   }
-  if (base == 16 && (shape & HAS_POINT) && !(shape & HAS_MARKER)) return 0;
-  if (octal && shape == HAS_INTEGER) shape |= HAS_PREFIX;
-  return shape;
+  bool point = shape & HAS_POINT;
+  bool after_exponent = seen_marker;
+  // gawk keeps scanning numeric characters after an embedded x or decimal p.
+  if (!suffix_start) suffix_start = reader.offset;
+  for (;;) {
+    int32_t ch = peek(&reader, 0);
+    if (
+      ascii_in(ch, "xX") || (!hex && ascii_in(ch, "pP")) || digit(ch, base) >= 0
+    ) {
+      take(&reader);
+    } else if (ch == '.' && !point && !after_exponent) {
+      point = true;
+      take(&reader);
+    } else if (ascii_in(ch, markers) && !after_exponent) {
+      after_exponent = true;
+      if (!exponent(&reader, &sign)) break;
+    } else break;
+  }
+  if ((shape & HEX_NUMBER) && point && !after_exponent) return 0;
+  if (hex && !(shape & HEX_NUMBER)) shape = HAS_INTEGER;
+  if (octal && shape == HAS_INTEGER && suffix_start > 1) shape |= HAS_PREFIX;
+  *suffix_length = reader.offset - suffix_start;
+  return *suffix_length ? shape | HAS_SUFFIX : shape;
 }
 
-static bool number_part(unsigned *shape, TSLexer *lexer, const bool *valid) {
+static bool number_part(Scanner *scanner, TSLexer *lexer, const bool *valid) {
+  unsigned *shape = &scanner->number;
   unsigned part = *shape & (0u - *shape);
   enum Token token;
   switch (part) {
+    case HAS_SUFFIX:
+      for (uint32_t i = 0; i < scanner->number_suffix_length; ++i)
+        lexer->advance(lexer, false);
+      scanner->number_suffix_length = 0;
+      *shape = 0;
+      return mark(lexer, valid, NUMBER_SUFFIX);
     case HAS_PREFIX:
       token = NUMBER_PREFIX;
       break;
@@ -533,10 +593,13 @@ static bool else_follows(TSLexer *lexer) {
   return !name_part(peek(&reader, 0));
 }
 
-static bool at_kept_escape(Reader *reader) {
-  if (peek(reader, 0) != '\\') return false;
-  int32_t code = peek(reader, 1);
-  return code > 0 && !ascii_in(code, "01234567xuabfnrtv");
+static unsigned char take_kept_backslash(Reader *reader) {
+  if (peek(reader, 0) != '\\') return 0;
+  unsigned char width = (unsigned char)escape_code_index(reader);
+  int32_t code = peek(reader, width);
+  if (code <= 0 || ascii_in(code, "0123456789xuabfnrtv")) return 0;
+  for (unsigned i = 0; i < width; ++i) take(reader);
+  return width;
 }
 
 static Character pattern_character(Reader *reader, uint32_t start) {
@@ -547,19 +610,20 @@ static Character pattern_character(Reader *reader, uint32_t start) {
   return character;
 }
 
-static Character regex_character(Reader *reader, bool left_backslash) {
+static Character
+regex_character(Reader *reader, const Regexp *regexp, bool left_backslash) {
   uint32_t start = reader->offset;
   Character character = {.value = '\\', .escaped = true};
   if (left_backslash) take(reader);
   else character = pattern_character(reader, start);
+  if (character.quoted && character.value == 'y') character.value = 'b';
   if (character.value != '\\' || character.quoted) return character;
   character.quoted = true;
   skip_continuations(reader);
-  if (at_kept_escape(reader)) {
-    take(reader);
-    character.paired = true;
+  character.paired_width = take_kept_backslash(reader);
+  if (character.paired_width) {
     character.length = reader->offset - start;
-  } else if (peek(reader, 0) == '/') {
+  } else if (peek(reader, 0) == '/' && !host_bracket(regexp)) {
     character.value = -1;
   } else {
     Character next = pattern_character(reader, start);
@@ -572,14 +636,36 @@ static Character regex_character(Reader *reader, bool left_backslash) {
 static Character form_character(Reader *reader) {
   uint32_t start = reader->offset;
   skip_continuations(reader);
-  if (!at_kept_escape(reader)) return pattern_character(reader, start);
-  take(reader);
+  unsigned char width = take_kept_backslash(reader);
+  if (!width) return pattern_character(reader, start);
   return (Character){
     .value = '\\',
     .length = reader->offset - start,
     .escaped = true,
-    .paired = true,
+    .paired_width = width,
   };
+}
+
+static void host_character(Regexp *regexp, int32_t value) {
+  if (value == '[' && !regexp->host_depth) {
+    regexp->host_depth = 1;
+    regexp->host_first = true;
+    regexp->host_negated = false;
+    regexp->host_pending = false;
+    return;
+  }
+  if (regexp->host_pending && value == ':') {
+    ++regexp->host_depth;
+  } else if (value == ']' && !regexp->host_first) {
+    // Increments need two bytes; only decrements can overflow.
+    if (regexp->host_depth > INT32_MIN) --regexp->host_depth;
+  } else if (value == '^' && regexp->host_first && !regexp->host_negated) {
+    regexp->host_negated = true;
+    return;
+  }
+  regexp->host_pending = value == '[';
+  regexp->host_first = false;
+  regexp->host_negated = false;
 }
 
 static bool
@@ -669,7 +755,7 @@ static enum Token interval_unit(
   uint32_t count = (uint32_t)(value - '0');
   for (;;) {
     uint32_t start = reader->offset;
-    Character next = regex_character(reader, false);
+    Character next = regex_character(reader, regexp, false);
     if (next.value < '0' || next.value > '9' || next.quoted) break;
     count = count * 10 + (uint32_t)(next.value - '0');
     *length = start + next.length;
@@ -688,7 +774,7 @@ static enum Token bracket_unit(Regexp *regexp, Reader *reader, int32_t value) {
   if (value == '^' && regexp->bracket_first && !regexp->bracket_negated)
     return RX_NEGATION;
   if (value == '[') {
-    Character next = regex_character(reader, false);
+    Character next = regex_character(reader, regexp, false);
     if (next.quoted || !ascii_in(next.value, ":.=")) return RX_CHARACTER;
     regexp->form = (unsigned char)next.value;
     regexp->form_phase = FORM_MARKER;
@@ -700,7 +786,7 @@ static enum Token bracket_unit(Regexp *regexp, Reader *reader, int32_t value) {
     !regexp->after_class &&
     !regexp->range_pending
   ) {
-    Character next = regex_character(reader, false);
+    Character next = regex_character(reader, regexp, false);
     if (next.value != ']' || next.quoted) return RX_RANGE;
   }
   return RX_CHARACTER;
@@ -729,7 +815,7 @@ static enum Token operator_unit(Regexp *regexp, Reader *reader, int32_t value) {
     case '?':
       return regexp->after_quantifier ? RX_MODIFIER : RX_QUESTION;
     case '{': {
-      Character next = regex_character(reader, false);
+      Character next = regex_character(reader, regexp, false);
       if (next.value < '0' || next.value > '9' || next.quoted)
         return RX_CHARACTER;
       regexp->interval = true;
@@ -764,7 +850,7 @@ static enum Token unit_role(
     return form_unit(regexp, reader, character, length);
   if (regexp->interval) return interval_unit(regexp, reader, character, length);
   if (character.quoted) {
-    if (regexp->bracket || !ascii_in(character.value, "wWsSyB<>`'"))
+    if (regexp->bracket || !ascii_in(character.value, "wWsSbB<>`'"))
       return RX_CHARACTER;
     return ascii_in(character.value, "wWsS") ? RX_CLASS : RX_ANCHOR;
   }
@@ -801,6 +887,7 @@ static bool regex_role(Scanner *scanner, Reader reader, const bool *valid) {
     ? form_character(&reader)
     : regex_character(
         &reader,
+        regexp,
         regexp->host_escaped && peek(&reader, 0) == '\\'
       );
   if (character.value < 0) return false;
@@ -819,14 +906,23 @@ static bool regex_role(Scanner *scanner, Reader reader, const bool *valid) {
   }
   regexp->unit_left = length;
   regexp->unit_raw = !character.escaped;
-  regexp->unit_backslash = character.paired;
+  regexp->paired_width = character.paired_width;
   lexer->result_symbol = role;
   return true;
 }
 
 static bool regex_unit(Regexp *regexp, TSLexer *lexer, const bool *valid) {
-  regexp->unit_left -= advance_text(lexer, regexp->unit_left);
-  regexp->host_escaped = false;
+  uint32_t length = 0;
+  while (
+    length < regexp->unit_left && lexer->lookahead != '\\' && !lexer->eof(lexer)
+  ) {
+    if (regexp->host_escaped) host_escape(regexp);
+    else host_character(regexp, lexer->lookahead);
+    regexp->host_escaped = false;
+    lexer->advance(lexer, false);
+    ++length;
+  }
+  regexp->unit_left -= length;
   return mark(lexer, valid, regexp->unit_raw ? REGEX_RAW : REGEX_TEXT);
 }
 
@@ -837,18 +933,23 @@ static bool backslash(Scanner *scanner, TSLexer *lexer, const bool *valid) {
     return escape_start(scanner, lexer, valid);
   Reader reader = {.lexer = lexer};
   // Paired backslashes are regex text but escape the next source character.
-  bool paired = regexp->unit_backslash && regexp->unit_left == 1;
+  bool paired =
+    regexp->paired_width && regexp->unit_left == regexp->paired_width;
   if (in_regexp && (paired || regexp->host_escaped)) {
     if (!regexp->unit_left) return regex_role(scanner, reader, valid);
-    lexer->advance(lexer, false);
-    --regexp->unit_left;
-    if (paired) regexp->unit_backslash = false;
+    unsigned width = paired ? regexp->paired_width : 1;
+    for (unsigned i = 0; i < width; ++i) lexer->advance(lexer, false);
+    regexp->unit_left -= width;
+    if (paired) regexp->paired_width = 0;
     regexp->host_escaped = paired;
+    host_escape(regexp);
     return mark(lexer, valid, REGEX_TEXT);
   }
-  if (continuation(&reader)) {
-    if (scanner->escape.open) scanner->escape.left -= 2;
-    if (in_regexp && regexp->unit_left) regexp->unit_left -= 2;
+  unsigned length = continuation(&reader);
+  if (length) {
+    if (scanner->escape.open) scanner->escape.left -= length;
+    if (in_regexp && regexp->unit_left) regexp->unit_left -= length;
+    regexp->host_pending = false;
     return mark(
       lexer,
       valid,
@@ -858,7 +959,10 @@ static bool backslash(Scanner *scanner, TSLexer *lexer, const bool *valid) {
     );
   }
   if (valid[ESCAPE_PREPARE] && (!in_regexp || regexp->unit_left)) {
-    if (scanner->literal == STRING && invalid_quoted_escape(peek(&reader, 1)))
+    if (
+      scanner->literal == STRING &&
+      invalid_quoted_escape(peek(&reader, escape_code_index(&reader)))
+    )
       return false;
     Character escape = decode(&reader);
     if (escape.value < 0) return false;
@@ -871,7 +975,9 @@ static bool backslash(Scanner *scanner, TSLexer *lexer, const bool *valid) {
 static bool regexp_source(Scanner *scanner, TSLexer *lexer, const bool *valid) {
   Regexp *regexp = &scanner->regexp;
   if (regexp->unit_left) return regex_unit(regexp, lexer, valid);
-  if (lexer->lookahead == '/' && !regexp->host_escaped) {
+  if (
+    lexer->lookahead == '/' && !host_bracket(regexp) && !regexp->host_escaped
+  ) {
     lexer->advance(lexer, false);
     return end_literal(scanner, lexer, valid, REGEXP_END);
   }
@@ -921,9 +1027,36 @@ static bool quote(Scanner *scanner, TSLexer *lexer, const bool *valid) {
 static bool layout_token(Scanner *scanner, TSLexer *lexer, const bool *valid) {
   int32_t next = lexer->lookahead;
   if (valid[NUMBER_BOUNDARY] && (digit(next, 10) >= 0 || next == '.'))
-    return (scanner->number = number_shape(lexer)) &&
+    return (scanner->number =
+               number_shape(lexer, &scanner->number_suffix_length)) &&
       emit(lexer, valid, NUMBER_BOUNDARY);
+  if (valid[AFTER_DIRECTIVE] && !ascii_in(next, "#\\")) {
+    if (next == '"') return false;
+    if (next == '_') {
+      lexer->advance(lexer, false);
+      if (lexer->lookahead == '"') return false;
+    }
+    return emit(lexer, valid, AFTER_DIRECTIVE);
+  }
   switch (next) {
+    case '+':
+    case '-':
+      lexer->advance(lexer, false);
+      if (lexer->lookahead != next) return false;
+      // A field suffix cannot become the prefix of a concatenated expression.
+      if (
+        !valid[next == '+' ? VARIABLE_INCREMENT : VARIABLE_DECREMENT] &&
+        valid[FIELD_POSTFIX]
+      ) {
+        scanner->field_postfix = true;
+        return emit(lexer, valid, FIELD_POSTFIX);
+      }
+      lexer->advance(lexer, false);
+      return mark(
+        lexer,
+        valid,
+        next == '+' ? VARIABLE_INCREMENT : VARIABLE_DECREMENT
+      );
     case ']':
       if (!valid[SUBSCRIPT_LINK]) return false;
       lexer->advance(lexer, false);
@@ -988,27 +1121,33 @@ recovery_regexp(Scanner *scanner, TSLexer *lexer, const bool *valid) {
   int32_t next = lexer->lookahead;
   scanner->escape = (Escape){0};
   regexp->unit_left = 0;
-  regexp->unit_backslash = false;
+  regexp->paired_width = 0;
   if (regexp->host_escaped) {
+    host_escape(regexp);
     regexp->host_escaped = false;
     lexer->advance(lexer, false);
   } else if (next == '\\') {
     lexer->advance(lexer, false);
+    if (lexer->lookahead == '\r') lexer->advance(lexer, false);
     if (lexer->lookahead == '\n') {
       lexer->advance(lexer, false);
+      regexp->host_pending = false;
       return mark(lexer, valid, LINE_CONTINUATION);
     }
+    host_escape(regexp);
     if (!lexer->eof(lexer) && lexer->lookahead) lexer->advance(lexer, false);
-  } else if (next == '/') {
+  } else if (next == '/' && !host_bracket(regexp)) {
     lexer->advance(lexer, false);
     return end_literal(scanner, lexer, valid, REGEXP_END);
   } else {
     do {
+      host_character(regexp, lexer->lookahead);
       lexer->advance(lexer, false);
     } while (
       !lexer->eof(lexer) &&
       lexer->lookahead &&
-      !ascii_in(lexer->lookahead, "\\\n/")
+      !ascii_in(lexer->lookahead, "\\\n") &&
+      !(lexer->lookahead == '/' && !host_bracket(regexp))
     );
   }
   // Recovery probes can precede errors; reject raw contents.
@@ -1017,9 +1156,21 @@ recovery_regexp(Scanner *scanner, TSLexer *lexer, const bool *valid) {
 
 static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid) {
   bool recovering = valid[ERROR_SENTINEL];
-  if (scanner->number && !recovering)
-    return number_part(&scanner->number, lexer, valid);
+  if (scanner->number && !recovering) return number_part(scanner, lexer, valid);
   scanner->number = 0;
+  scanner->number_suffix_length = 0;
+  if (scanner->field_postfix) {
+    int32_t ch = lexer->lookahead;
+    if (!ascii_in(ch, "+-")) return false;
+    scanner->field_postfix = false;
+    enum Token token = ch == '+' ? FIELD_INCREMENT : FIELD_DECREMENT;
+    lexer->result_symbol = valid[token] ? token : ERROR_SENTINEL;
+    lexer->advance(lexer, false);
+    if (lexer->lookahead != ch) return false;
+    lexer->advance(lexer, false);
+    lexer->mark_end(lexer);
+    return true;
+  }
   if (scanner->typed_slash) {
     scanner->typed_slash = false;
     lexer->advance(lexer, false);
@@ -1046,7 +1197,13 @@ static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid) {
   }
   lexer->mark_end(lexer);
   int32_t next = lexer->lookahead;
-  if (lexer->eof(lexer)) return !recovering && emit(lexer, valid, END_OF_INPUT);
+  if (lexer->eof(lexer))
+    return !recovering &&
+      emit(
+        lexer,
+        valid,
+        valid[AFTER_DIRECTIVE] ? AFTER_DIRECTIVE : END_OF_INPUT
+      );
   if (!next || next == '\n') return false;
   if (recovering && scanner->literal == NONE)
     return recovery_source(scanner, lexer, valid);
@@ -1065,7 +1222,7 @@ static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid) {
   }
 }
 
-enum { FLAG_COUNT = 16 };
+enum { FLAG_COUNT = 19 };
 
 typedef struct {
   bool *flag[FLAG_COUNT];
@@ -1077,11 +1234,14 @@ static Flags flags(Scanner *scanner) {
     &scanner->non_awk,
     &scanner->qualified_awk,
     &scanner->typed_slash,
+    &scanner->field_postfix,
     &scanner->escape.open,
     &scanner->escape.started,
     &regexp->unit_raw,
-    &regexp->unit_backslash,
     &regexp->host_escaped,
+    &regexp->host_first,
+    &regexp->host_negated,
+    &regexp->host_pending,
     &regexp->bracket,
     &regexp->bracket_first,
     &regexp->bracket_negated,
@@ -1112,6 +1272,17 @@ static uint32_t get(const char *buffer, unsigned length, unsigned *position) {
   return value;
 }
 
+static unsigned put_signed(char *buffer, unsigned length, int32_t value) {
+  uint32_t bits = (uint32_t)value << 1;
+  return put(buffer, length, value < 0 ? ~bits : bits);
+}
+
+static int32_t
+get_signed(const char *buffer, unsigned length, unsigned *position) {
+  uint32_t bits = get(buffer, length, position);
+  return bits & 1 ? -(int32_t)(bits >> 1) - 1 : (int32_t)(bits >> 1);
+}
+
 void *tree_sitter_awk_external_scanner_create(void) {
   return ts_calloc(1, sizeof(Scanner));
 }
@@ -1132,12 +1303,16 @@ tree_sitter_awk_external_scanner_serialize(void *payload, char *buffer) {
   bits |= scanner->number << (FLAG_COUNT + 2);
   unsigned length = put(buffer, 0, bits);
   length = put(buffer, length, scanner->shadows);
+  if (scanner->number & HAS_SUFFIX)
+    length = put(buffer, length, scanner->number_suffix_length);
   if (scanner->escape.open) {
     length = put(buffer, length, scanner->escape.left);
     length = put(buffer, length, scanner->escape.first_fragment);
   }
   if (scanner->literal == REGEXP) {
     length = put(buffer, length, regexp->unit_left);
+    if (regexp->unit_left) length = put(buffer, length, regexp->paired_width);
+    length = put_signed(buffer, length, regexp->host_depth);
     length = put(buffer, length, regexp->group_depth);
     length = put(buffer, length, regexp->range_start);
     length = put(buffer, length, regexp->interval_minimum);
@@ -1164,12 +1339,17 @@ void tree_sitter_awk_external_scanner_deserialize(
   Flags list = flags(scanner);
   for (unsigned i = 0; i < FLAG_COUNT; ++i) *list.flag[i] = bits >> (i + 2) & 1;
   scanner->shadows = get(buffer, length, &position);
+  if (scanner->number & HAS_SUFFIX)
+    scanner->number_suffix_length = get(buffer, length, &position);
   if (scanner->escape.open) {
     scanner->escape.left = get(buffer, length, &position);
     scanner->escape.first_fragment = get(buffer, length, &position);
   }
   if (scanner->literal == REGEXP) {
     regexp->unit_left = get(buffer, length, &position);
+    if (regexp->unit_left)
+      regexp->paired_width = (unsigned char)get(buffer, length, &position);
+    regexp->host_depth = get_signed(buffer, length, &position);
     regexp->group_depth = get(buffer, length, &position);
     regexp->range_start = get(buffer, length, &position);
     regexp->interval_minimum = get(buffer, length, &position);

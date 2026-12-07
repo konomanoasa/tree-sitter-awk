@@ -150,15 +150,11 @@ BEGIN {print lib::_"x"}
                 (string_content)))))))))
 
 ==================
-GNU builtin can be namespace directive operand according to the manual
+Namespace directive rejects a GNU builtin name
+:error
 ==================
 @namespace "gensub"
 ---
-
-(program
-  (namespace_directive
-    name: (directive_string
-      (directive_text))))
 
 ==================
 Namespace changes builtin classification and explicit awk qualifier restores it
@@ -414,6 +410,18 @@ GNU keyword cannot be namespace directive operand
 ==================
 @namespace "switch"
 ---
+
+==================
+GNU builtin can qualify an identifier
+==================
+gensub::x
+---
+
+(program
+  (rule
+    pattern: (qualified_name
+      namespace: (identifier)
+      name: (identifier))))
 
 ==================
 Directive requires a separator or EOF after the operand

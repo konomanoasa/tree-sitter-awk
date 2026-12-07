@@ -66,22 +66,11 @@ getline $(x++)
             operand: (identifier)))))))
 
 ==================
-Prefix update after a getline field target is a concatenation operand
+Getline cannot target a post-incremented field before another field
+:error
 ==================
 getline $2 ++$2
 ---
-
-(program
-  (rule
-    pattern: (concatenation_expression
-      left: (getline_expression
-        target: (field_reference
-          index: (number
-            integer: (number_digits))))
-      right: (update_expression
-        operand: (field_reference
-          index: (number
-            integer: (number_digits)))))))
 
 ==================
 Getline does not fall back to omitting an available target
@@ -98,7 +87,7 @@ $getline
 ---
 
 ==================
-Postfix field update is not a getline target according to the manual
+Postfix field update is not a getline target
 :error
 ==================
 getline $1++
@@ -243,9 +232,9 @@ BEGIN {print (a,b) in arr}
               array: (identifier))))))))
 
 ==================
-Grouped comparison chain can be an output destination
+Explicitly grouped comparisons can be an output destination
 ==================
-BEGIN {print a > (b < c <= d)}
+BEGIN {print a > ((b < c) <= d)}
 ---
 
 (program
@@ -259,15 +248,16 @@ BEGIN {print a > (b < c <= d)}
           redirect: (output_redirection
             destination: (parenthesized_expression
               (binary_expression
-                left: (binary_expression
-                  left: (identifier)
-                  right: (identifier))
+                left: (parenthesized_expression
+                  (binary_expression
+                    left: (identifier)
+                    right: (identifier)))
                 right: (identifier)))))))))
 
 ==================
-Output subscripts admit the documented arbitrary expressions
+Parentheses restore comparisons and pipes inside output subscripts
 ==================
-BEGIN {print a[1 > 2], a["c" | getline]}
+BEGIN {print a[(1 > 2)], a[("c" | getline)]}
 ---
 
 (program
@@ -280,17 +270,33 @@ BEGIN {print a[1 > 2], a["c" | getline]}
             argument: (subscript_expression
               array: (identifier)
               subscript: (subscript_list
-                index: (binary_expression
-                  left: (number
-                    integer: (number_digits))
-                  right: (number
-                    integer: (number_digits)))))
+                index: (parenthesized_expression
+                  (binary_expression
+                    left: (number
+                      integer: (number_digits))
+                    right: (number
+                      integer: (number_digits))))))
             argument: (subscript_expression
               array: (identifier)
               subscript: (subscript_list
-                index: (getline_expression
-                  source: (string
-                    (string_content)))))))))))
+                index: (parenthesized_expression
+                  (getline_expression
+                    source: (string
+                      (string_content))))))))))))
+
+==================
+Output subscript excludes ungrouped greater-than
+:error
+==================
+BEGIN {print a[1 > 2]}
+---
+
+==================
+Output subscript excludes ungrouped input pipe
+:error
+==================
+BEGIN {print a["c" | getline]}
+---
 
 ==================
 Empty parenthesized output arguments are rejected
@@ -416,42 +422,23 @@ BEGIN {print a > b c | getline d}
               target: (identifier))))))))
 
 ==================
-Comparison chains form the input pipe command
+Input pipe cannot complete a comparison chain
+:error
 ==================
 a < b < c | getline
 ---
 
-(program
-  (rule
-    pattern: (getline_expression
-      source: (binary_expression
-        left: (binary_expression
-          left: (identifier)
-          right: (identifier))
-        right: (identifier)))))
-
 ==================
-Comparisons and input pipes alternate with left associativity
+Two comparisons around a pipe require parentheses
+:error
 ==================
 a < b | getline x >= c |& getline y
 ---
 
-(program
-  (rule
-    pattern: (getline_expression
-      source: (binary_expression
-        left: (getline_expression
-          source: (binary_expression
-            left: (identifier)
-            right: (identifier))
-          target: (identifier))
-        right: (identifier))
-      target: (identifier))))
-
 ==================
-Output comparison chains leave redirection at statement level
+Comparison result can be redirected by print
 ==================
-BEGIN {print a < b == c > out; printf a <= b != c >> out}
+BEGIN {print a < b > out}
 ---
 
 (program
@@ -462,35 +449,31 @@ BEGIN {print a < b == c > out; printf a <= b != c >> out}
         (print_statement
           arguments: (output_arguments
             argument: (binary_expression
-              left: (binary_expression
-                left: (identifier)
-                right: (identifier))
-              right: (identifier)))
-          redirect: (output_redirection
-            destination: (identifier)))
-        (printf_statement
-          arguments: (output_arguments
-            argument: (binary_expression
-              left: (binary_expression
-                left: (identifier)
-                right: (identifier))
+              left: (identifier)
               right: (identifier)))
           redirect: (output_redirection
             destination: (identifier)))))))
 
 ==================
-Comparison and input pipe associate left according to the manual
+Output comparison chain is rejected before redirection
+:error
+==================
+BEGIN {printf a <= b != c >> out}
+---
+
+==================
+Input pipe forms the right operand of comparison
 ==================
 a < b | getline x
 ---
 
 (program
   (rule
-    pattern: (getline_expression
-      source: (binary_expression
-        left: (identifier)
-        right: (identifier))
-      target: (identifier))))
+    pattern: (binary_expression
+      left: (identifier)
+      right: (getline_expression
+        source: (identifier)
+        target: (identifier)))))
 
 ==================
 Pipe input keyword is not a prefix of a longer name
@@ -507,18 +490,35 @@ BEGIN {print a > b < c | getline x}
 ---
 
 ==================
-Pipe input must be grouped before multiplying its result
-:error
+Pipe result can be multiplied without grouping
 ==================
 "c" | getline * 2
 ---
 
+(program
+  (rule
+    pattern: (binary_expression
+      left: (getline_expression
+        source: (string
+          (string_content)))
+      right: (number
+        integer: (number_digits)))))
+
 ==================
-Pipe input must be grouped before concatenating its result
-:error
+Pipe result can be concatenated without grouping
 ==================
 "c" | getline z "s"
 ---
+
+(program
+  (rule
+    pattern: (concatenation_expression
+      left: (getline_expression
+        source: (string
+          (string_content))
+        target: (identifier))
+      right: (string
+        (string_content)))))
 
 ==================
 Printf can syntactically omit arguments

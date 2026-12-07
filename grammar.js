@@ -61,6 +61,13 @@ const externalTokens = [
   "number_marker",
   "number_sign",
   "number_exponent",
+  "number_suffix",
+  "field_postfix",
+  "field_increment",
+  "field_decrement",
+  "variable_increment",
+  "variable_decrement",
+  "after_directive",
   "else_mark",
   "if_end",
   "subscript_link",
@@ -99,21 +106,8 @@ const parenthesizedArgument = ($) => field("argument", $._expression);
 const operatorLayout = ($) =>
   seq(
     repeat(choice("\n", $._operator_space)),
-    optional(
-      seq(alias($._operator_continuation, $.line_continuation), repeat("\n")),
-    ),
+    optional(alias($._operator_continuation, $.line_continuation)),
   );
-
-const subscriptExpression = (list) => ($) =>
-  seq(
-    field(
-      "array",
-      choice($._name, alias($._subscript_prefix, $.subscript_expression)),
-    ),
-    field("subscript", list($)),
-  );
-const subscriptList = ($, closing) =>
-  seq("[", commaList(indexItem($), $._index_tail), closing);
 
 const directive = (name, operand) => ($) =>
   seq("@", name, operand($), choice(";", "\n", $._end_of_input));
@@ -149,7 +143,7 @@ const simpleStatements = {
   expression: ($) => field("expression", $._expression),
   print: outputStatement("print"),
   printf: outputStatement("printf"),
-  delete: ($) => seq("delete", field("target", $._array_reference)),
+  delete: ($) => seq("delete", field("target", $._expr_array_reference)),
   return: ($) =>
     seq(
       "return",
@@ -173,6 +167,7 @@ const statementHeaders = {
       $._for_initializer,
       optional(field("condition", $._expression)),
       ";",
+      repeat("\n"),
       optional(field("update", $._for_part)),
       ")",
     ),
@@ -248,7 +243,6 @@ const lastClauseBody = ($) =>
 const plainPrimaries = ($) => [
   $.number,
   $.string,
-  $.localized_string,
   $.regexp,
   $.function_call,
   $.indirect_function_call,
@@ -270,66 +264,54 @@ const level = (ref, name, next, type) => ($) =>
   choice(ref($, next), alias(ref($, `${name}_operation`), $[type]));
 const binaryLevels = (ref, levels) =>
   Object.fromEntries(
-    levels.flatMap(({ name, next, operator, precedence, newline }) => [
-      [name, level(ref, name, next, "binary_expression")],
-      [
-        `${name}_operation`,
-        ($) =>
-          prec.left(
-            precedence,
-            seq(
-              field("left", ref($, name)),
-              field("operator", operator($)),
-              ...(newline ? [operatorLayout($)] : []),
-              field("right", ref($, next)),
+    levels.flatMap(
+      ({ name, next, operator, precedence, newline, alternative }) => [
+        [name, level(ref, name, next, "binary_expression")],
+        [
+          `${name}_operation`,
+          ($) =>
+            prec.left(
+              precedence,
+              seq(
+                field("left", ref($, name)),
+                field("operator", operator($)),
+                ...(newline ? [operatorLayout($)] : []),
+                field(
+                  "right",
+                  alternative
+                    ? choice(ref($, next), alternative($))
+                    : ref($, next),
+                ),
+              ),
             ),
-          ),
+        ],
       ],
-    ]),
+    ),
   );
-
-const shared = ($, name) => $[`_${name}`];
-const sharedRules = {
-  concat: level(shared, "concat", "add", "concatenation_expression"),
-  concat_operation: ($) =>
-    seq(field("left", $._concat), field("right", $._add)),
-  ...binaryLevels(shared, [
-    {
-      name: "add",
-      next: "multiply",
-      operator: () => choice("+", "-"),
-      precedence: 9,
-    },
-    {
-      name: "multiply",
-      next: "unary",
-      operator: ($) => choice("*", alias($._divide, "/"), "%"),
-      precedence: 10,
-    },
-  ]),
-  unary: level(shared, "unary", "power", "unary_expression"),
-  unary_operation: ($) =>
-    seq(field("operator", choice("+", "-", "!")), field("operand", $._unary)),
-  power: ($) =>
-    choice(
-      $._primary,
-      $.update_expression,
-      alias($._power_operation, $.binary_expression),
-    ),
-  power_operation: ($) =>
-    prec.right(
-      12,
-      seq(
-        field("left", choice($._primary, $.update_expression)),
-        field("operator", choice("^", "**")),
-        field("right", $._unary),
-      ),
-    ),
-};
 
 function contextRules(context, output) {
   const ref = ($, name) => $[`_${context}_${name}`];
   const named = ($, name, type) => alias(ref($, name), $[type]);
+  const fieldRef = ($) => named($, "field", "field_reference");
+  const updatedField = ($) => named($, "field_update", "update_expression");
+  const array = ($) => ref($, "array_reference");
+  const lvalue = ($) => ref($, "lvalue");
+  const subscript = (list) => ($) =>
+    seq(
+      field(
+        "array",
+        choice($._name, named($, "subscript_prefix", "subscript_expression")),
+      ),
+      field("subscript", named($, list, "subscript_list")),
+    );
+  const index = ($) =>
+    field("index", output ? $._output_expression : $._expression);
+  const subscriptList = ($, closing) =>
+    seq("[", commaList(index($), ref($, "index_tail")), closing);
+  const assignment = ($) =>
+    named($, "assignment_operation", "assignment_expression");
+  const typedAssignment = ($) =>
+    named($, "typed_assignment", "assignment_expression");
   const membership = ($) =>
     named($, "membership_operation", "membership_expression");
   const typedMatch = ($) =>
@@ -343,13 +325,119 @@ function contextRules(context, output) {
         field("right", right),
       ),
     );
-  const pipe = ($, source) =>
-    seq(
-      field("source", source),
-      field("operator", choice("|", "|&")),
-      $._getline_head,
-    );
   return hiddenRules(`${context}_`, {
+    array_reference: ($) =>
+      choice($._name, named($, "subscript", "subscript_expression")),
+    subscript: subscript("subscript_list"),
+    subscript_prefix: subscript("linked_subscript"),
+    subscript_list: ($) => subscriptList($, "]"),
+    linked_subscript: ($) => subscriptList($, alias($._subscript_link, "]")),
+    index_tail: ($) => commaTail(index($)),
+    lvalue: ($) => choice(array($), ref($, "bare_field")),
+    bare_field: ($) =>
+      prec.right(14, seq(fieldRef($), optional($._field_postfix))),
+    field: ($) =>
+      seq(field("operator", "$"), field("index", ref($, "field_index"))),
+    field_index: ($) =>
+      choice(
+        array($),
+        ref($, "bare_field"),
+        updatedField($),
+        ...plainPrimaries($),
+        named($, "unary_operation", "unary_expression"),
+        named($, "prefix_update", "update_expression"),
+      ),
+    field_update: ($) =>
+      seq(
+        field("operand", fieldRef($)),
+        $._field_postfix,
+        field(
+          "operator",
+          choice(
+            alias($._field_increment, "++"),
+            alias($._field_decrement, "--"),
+          ),
+        ),
+      ),
+    prefix_update: ($) =>
+      seq(field("operator", choice("++", "--")), field("operand", lvalue($))),
+    postfix_update: ($) =>
+      prec.left(
+        13,
+        seq(
+          field("operand", array($)),
+          field(
+            "operator",
+            choice(
+              alias($._variable_increment, "++"),
+              alias($._variable_decrement, "--"),
+            ),
+          ),
+        ),
+      ),
+    primary: ($) =>
+      choice(
+        lvalue($),
+        ...plainPrimaries($),
+        $.localized_string,
+        named($, "prefix_update", "update_expression"),
+        named($, "postfix_update", "update_expression"),
+        prec.right(14, seq(updatedField($), optional($._field_postfix))),
+        named($, "getline", "getline_expression"),
+        named($, "tuple_membership", "membership_expression"),
+        ...(output ? [] : [named($, "pipe", "getline_expression")]),
+      ),
+    getline_head: ($) =>
+      prec.right(18, seq("getline", optional(field("target", lvalue($))))),
+    getline: ($) =>
+      prec.right(
+        9,
+        seq(
+          ref($, "getline_head"),
+          optional(seq(field("operator", "<"), field("source", ref($, "add")))),
+        ),
+      ),
+    tuple_membership: ($) =>
+      seq(field("index", $.index_list), "in", field("array", array($))),
+    concat: level(ref, "concat", "add", "concatenation_expression"),
+    concat_operation: ($) =>
+      prec.left(
+        8,
+        seq(field("left", ref($, "concat")), field("right", ref($, "add"))),
+      ),
+    ...binaryLevels(ref, [
+      {
+        name: "add",
+        next: "multiply",
+        operator: () => choice("+", "-"),
+        precedence: 9,
+      },
+      {
+        name: "multiply",
+        next: "unary",
+        operator: ($) => choice("*", alias($._divide, "/"), "%"),
+        precedence: 10,
+      },
+    ]),
+    unary: level(ref, "unary", "power", "unary_expression"),
+    unary_operation: ($) =>
+      prec.right(
+        11,
+        seq(
+          field("operator", choice("+", "-", "!")),
+          field("operand", ref($, "unary")),
+        ),
+      ),
+    power: level(ref, "power", "primary", "binary_expression"),
+    power_operation: ($) =>
+      prec.right(
+        12,
+        seq(
+          field("left", ref($, "primary")),
+          field("operator", choice("^", "**")),
+          field("right", ref($, "unary")),
+        ),
+      ),
     assignment: level(
       ref,
       "assignment",
@@ -357,45 +445,51 @@ function contextRules(context, output) {
       "assignment_expression",
     ),
     assignment_operation: ($) =>
-      seq(
-        field("left", $._lvalue),
-        choice(
-          seq(
-            field("operator", "="),
-            field("right", choice(ref($, "assignment"), $.typed_regexp)),
-          ),
-          seq(
-            field(
-              "operator",
-              choice(
-                "+=",
-                "-=",
-                "*=",
-                alias($._divide_assign, "/="),
-                "%=",
-                "^=",
-                "**=",
-              ),
+      prec.right(
+        1,
+        seq(
+          field("left", lvalue($)),
+          field(
+            "operator",
+            choice(
+              "=",
+              "+=",
+              "-=",
+              "*=",
+              alias($._divide_assign, "/="),
+              "%=",
+              "^=",
+              "**=",
             ),
-            field("right", ref($, "assignment")),
           ),
+          field("right", ref($, "assignment")),
         ),
+      ),
+    typed_assignment: ($) =>
+      seq(
+        field("left", lvalue($)),
+        field("operator", "="),
+        field("right", $.typed_regexp),
       ),
     conditional: level(ref, "conditional", "or", "conditional_expression"),
     conditional_operation: ($) =>
-      seq(
-        field("condition", ref($, "or")),
-        "?",
-        operatorLayout($),
-        field("consequence", ref($, "assignment")),
-        ":",
-        operatorLayout($),
-        field("alternative", ref($, "assignment")),
+      prec.right(
+        2,
+        seq(
+          field("condition", ref($, "or")),
+          "?",
+          operatorLayout($),
+          field("consequence", ref($, "assignment")),
+          ":",
+          operatorLayout($),
+          field("alternative", ref($, "assignment")),
+        ),
       ),
     ...binaryLevels(ref, [
       {
         name: "or",
         next: "and",
+        alternative: assignment,
         operator: () => "||",
         precedence: 3,
         newline: true,
@@ -403,6 +497,7 @@ function contextRules(context, output) {
       {
         name: "and",
         next: "membership",
+        alternative: assignment,
         operator: () => "&&",
         precedence: 4,
         newline: true,
@@ -410,29 +505,40 @@ function contextRules(context, output) {
     ]),
     membership: level(ref, "membership", "match", "membership_expression"),
     membership_operation: ($) =>
-      seq(
-        field("index", choice(ref($, "membership"), $.index_list)),
-        "in",
-        field("array", $._array_reference),
+      prec.left(
+        5,
+        seq(
+          field("index", ref($, "membership")),
+          "in",
+          field("array", array($)),
+        ),
       ),
-    match_left: ($) => choice(ref($, "match"), membership($)),
+    match_left: ($) => prec(6, choice(ref($, "match"), membership($))),
     match: ($) =>
       choice(
         ref($, "compare"),
         named($, "match_operation", "binary_expression"),
         typedMatch($),
       ),
-    match_operation: ($) => matchOperation($, ref($, "compare")),
+    match_operation: ($) =>
+      matchOperation($, choice(ref($, "compare"), assignment($))),
     typed_match_operation: ($) => matchOperation($, $.typed_regexp),
     compare: ($) =>
       choice(
-        $._concat,
-        ...(output ? [] : [named($, "pipe", "getline_expression")]),
+        ref($, "concat"),
+        typedAssignment($),
         named($, "compare_operation", "binary_expression"),
-        ...(output ? [] : [named($, "comparison_pipe", "getline_expression")]),
       ),
     compare_left: ($) =>
-      choice(ref($, "compare"), membership($), typedMatch($)),
+      prec(
+        7,
+        choice(
+          ref($, "concat"),
+          typedAssignment($),
+          membership($),
+          typedMatch($),
+        ),
+      ),
     compare_operation: ($) =>
       seq(
         field("left", ref($, "compare_left")),
@@ -440,19 +546,21 @@ function contextRules(context, output) {
           "operator",
           choice("<", "<=", "==", "!=", ">=", ...(output ? [] : [">"])),
         ),
-        field("right", $._concat),
+        field(
+          "right",
+          choice(ref($, "concat"), assignment($), typedAssignment($)),
+        ),
       ),
     ...(output
       ? {}
       : {
           pipe: ($) =>
-            pipe($, choice($._concat, named($, "pipe", "getline_expression"))),
-          comparison_pipe: ($) =>
-            pipe(
-              $,
-              choice(
-                named($, "compare_operation", "binary_expression"),
-                named($, "comparison_pipe", "getline_expression"),
+            prec.left(
+              7,
+              seq(
+                field("source", ref($, "concat")),
+                field("operator", choice("|", "|&")),
+                ref($, "getline_head"),
               ),
             ),
         }),
@@ -518,41 +626,30 @@ const definition = {
   word: ($) => $._word,
   conflicts: ($) => [
     [$._output_parenthesized, $.parenthesized_expression],
-    [$._parenthesized_argument_tail, $._index_tail],
-    [$._for_in_header, $._array_reference],
+    [$._parenthesized_argument_tail, $._expr_index_tail],
   ],
   rules: {
-    program: ($) => seq(repeat("\n"), optional($._top_level)),
-    _operator_space: () => token(/[\f\v]+/),
-    _top_level: ($) =>
-      choice(
-        $._top_nonrule,
-        seq(
-          alias($._action_rule, $.rule),
+    program: ($) =>
+      seq(
+        repeat("\n"),
+        repeat(
           choice(
-            seq($._block_separator, optional($._top_level)),
-            optional($._top_nonrule),
+            seq(
+              choice(alias($._action_rule, $.rule), $.function_definition),
+              repeat("\n"),
+              optional(seq(";", repeat("\n"))),
+            ),
+            seq(
+              alias($._pattern_rule, $.rule),
+              choice(";", "\n"),
+              repeat("\n"),
+            ),
+            seq($._directive, repeat("\n"), $._after_directive),
           ),
         ),
-        seq(
-          alias($._pattern_rule, $.rule),
-          optional(
-            seq(choice(";", "\n"), repeat("\n"), optional($._top_level)),
-          ),
-        ),
+        optional(alias($._pattern_rule, $.rule)),
       ),
-    _top_nonrule: ($) =>
-      choice(
-        seq(
-          $.function_definition,
-          repeat("\n"),
-          optional(seq(";", repeat("\n"))),
-          optional($._top_level),
-        ),
-        seq($._directive, repeat("\n"), optional($._top_level)),
-      ),
-    _block_separator: () =>
-      choice(seq(repeat("\n"), ";", repeat("\n")), repeat1("\n")),
+    _operator_space: () => token(/[\f\v]+/),
     _action_rule: ($) =>
       seq(
         optional(
@@ -617,15 +714,24 @@ const definition = {
     _namespace_string: directiveString(($) => $._namespace_start),
     ...statementRules,
     _for_initializer: ($) =>
-      seq("for", "(", optional(field("initializer", $._for_part)), ";"),
-    _for_in_header: ($) =>
       seq(
         "for",
         "(",
-        field("index", $._name),
-        "in",
-        field("array", $._array_reference),
-        ")",
+        optional(field("initializer", $._for_part)),
+        ";",
+        repeat("\n"),
+      ),
+    _for_in_header: ($) =>
+      prec(
+        1,
+        seq(
+          "for",
+          "(",
+          field("index", $._name),
+          "in",
+          field("array", $._expr_array_reference),
+          ")",
+        ),
       ),
     block: ($) =>
       seq(
@@ -692,48 +798,13 @@ const definition = {
     case_clause: clause("case", lastClauseBody),
     default_clause: clause("default", lastClauseBody),
     _signed_number: ($) =>
-      seq(field("operator", choice("+", "-")), field("operand", $.number)),
-    ...hiddenRules("", sharedRules),
+      seq(field("operator", "-"), field("operand", $.number)),
     ...contextRules("expr", false),
     ...contextRules("output", true),
     _expression: ($) => $._expr_assignment,
     _output_expression: ($) => $._output_assignment,
-    _array_reference: ($) => choice($._name, $.subscript_expression),
-    _lvalue: ($) => choice($._array_reference, $.field_reference),
-    _primary: ($) =>
-      choice($._lvalue, ...plainPrimaries($), $.getline_expression),
     parenthesized_expression: ($) => seq("(", $._expression, ")"),
-    subscript_expression: subscriptExpression(($) => $.subscript_list),
-    _subscript_prefix: subscriptExpression(($) =>
-      alias($._linked_subscript, $.subscript_list),
-    ),
-    _index_tail: ($) => commaTail(indexItem($)),
-    subscript_list: ($) => subscriptList($, "]"),
-    _linked_subscript: ($) => subscriptList($, alias($._subscript_link, "]")),
-    index_list: ($) => seq("(", indexItem($), repeat1($._index_tail), ")"),
-    field_reference: ($) =>
-      seq(field("operator", "$"), field("index", $._field_index)),
-    _field_index: ($) =>
-      choice(
-        $._array_reference,
-        $.field_reference,
-        ...plainPrimaries($),
-        alias($._unary_operation, $.unary_expression),
-        alias($._prefix_update, $.update_expression),
-      ),
-    _prefix_update: ($) =>
-      seq(field("operator", choice("++", "--")), field("operand", $._lvalue)),
-    update_expression: ($) =>
-      choice(
-        $._prefix_update,
-        prec.left(
-          13,
-          seq(
-            field("operand", $._lvalue),
-            field("operator", choice("++", "--")),
-          ),
-        ),
-      ),
+    index_list: ($) => seq("(", indexItem($), repeat1($._expr_index_tail), ")"),
     function_call: ($) =>
       prec.right(
         17,
@@ -773,16 +844,6 @@ const definition = {
         ")",
       ),
     typed_regexp: ($) => seq(alias($._typed_regexp_marker, "@"), $.regexp),
-    _getline_head: ($) =>
-      prec.right(18, seq("getline", optional(field("target", $._lvalue)))),
-    getline_expression: ($) =>
-      prec.right(
-        9,
-        seq(
-          $._getline_head,
-          optional(seq(field("operator", "<"), field("source", $._add))),
-        ),
-      ),
     output_arguments: ($) => choice($._output_plain, $._output_parenthesized),
     _output_argument_tail: ($) => commaTail(outputArgument($)),
     _parenthesized_argument_tail: ($) => commaTail(parenthesizedArgument($)),
@@ -799,10 +860,7 @@ const definition = {
     output_redirection: ($) =>
       seq(
         field("operator", choice(">", ">>", "|", "|&")),
-        field(
-          "destination",
-          choice($._concat, alias($._expr_pipe, $.getline_expression)),
-        ),
+        field("destination", $._expr_concat),
       ),
     _name: ($) => choice(alias($._identifier, $.identifier), $.qualified_name),
     qualified_name: qualified(
@@ -849,6 +907,7 @@ const definition = {
             ),
           ),
         ),
+        optional(alias($._number_suffix, $.literal_suffix)),
       );
     },
     string: ($) =>
