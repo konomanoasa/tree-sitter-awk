@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import language from "@konomanoasa/tree-sitter-awk";
+import Parser from "tree-sitter";
 import {
   applyEdits,
   clean,
@@ -552,42 +554,105 @@ for (const { name, source } of sourcePreservationCases) {
 
 test("awk: field and getline edits reclassify the complete number", () => {
   for (const prefix of ["{print $", "{getline x < "]) {
-    for (const { before, after, offset, removed, inserted } of [
-      { before: "1p", after: "1p5", offset: 2, removed: "", inserted: "5" },
+    for (const { before, after, offset, remove, insert } of [
+      { before: "1p", after: "1p5", offset: 2, remove: "", insert: "5" },
       {
         before: "0x1.8p",
         after: "0x1.8p2",
         offset: 6,
-        removed: "",
-        inserted: "2",
+        remove: "",
+        insert: "2",
       },
-      { before: "077", after: "078", offset: 2, removed: "7", inserted: "8" },
+      { before: "077", after: "078", offset: 2, remove: "7", insert: "8" },
       {
         before: "0755",
         after: "0755e2",
         offset: 4,
-        removed: "",
-        inserted: "e2",
+        remove: "",
+        insert: "e2",
       },
-      { before: "0x12", after: "012", offset: 1, removed: "x", inserted: "" },
+      { before: "0x12", after: "012", offset: 1, remove: "x", insert: "" },
       {
         before: "0x1p2",
         after: "0x1.fp2",
         offset: 3,
-        removed: "",
-        inserted: ".f",
+        remove: "",
+        insert: ".f",
       },
-      { before: "1E2", after: "1E-2", offset: 2, removed: "", inserted: "-" },
+      { before: "1E2", after: "1E-2", offset: 2, remove: "", insert: "-" },
     ]) {
       const initial = `${prefix}${before}}`;
       const final = `${prefix}${after}}`;
       const byte = prefix.length + offset;
-      edited(initial, final, [
-        { byte, deleteBytes: removed.length, insert: inserted },
-      ]);
+      edited(initial, final, [{ byte, deleteBytes: remove.length, insert }]);
       edited(final, initial, [
-        { byte, deleteBytes: inserted.length, insert: removed },
+        { byte, deleteBytes: insert.length, insert: remove },
       ]);
     }
   }
 });
+
+for (const [prefix, suffix, owner, field] of [
+  ["BEGIN{print ", "}", "output_arguments", "argument"],
+  ["BEGIN{printf(", ")}", "output_arguments", "argument"],
+  ["BEGIN{f(", ")}", "argument_list", "argument"],
+  ["BEGIN{sprintf(", ")}", "argument_list", "argument"],
+  ["BEGIN{a[", "]}", "subscript_list", "index"],
+  ["BEGIN{(", ") in a}", "index_list", "index"],
+]) {
+  test(`resuming and reusing ${prefix}…${suffix} preserves ${owner} fields`, () => {
+    const elementCount = 25;
+    const source = prefix + Array(elementCount).fill("x").join(",") + suffix;
+    const parser = new Parser();
+    parser.setLanguage(language);
+
+    function checkList(tree, stage) {
+      const root = tree.rootNode;
+      assert.equal(root.hasError, false, stage);
+      const [list] = root.descendantsOfType(owner);
+      let elements = 0;
+      let commas = 0;
+      for (const [i, child] of list.children.entries()) {
+        const name = list.fieldNameForChild(i);
+        if (child.type === "identifier") {
+          assert.equal(name, field, stage);
+          elements++;
+        } else {
+          assert.ok([",", "(", ")", "[", "]"].includes(child.type), stage);
+          assert.equal(name, undefined, stage);
+          if (child.type === ",") commas++;
+        }
+      }
+      assert.deepEqual(
+        [elements, commas],
+        [elementCount, elementCount - 1],
+        stage,
+      );
+    }
+
+    checkList(parser.parse(source), "fresh");
+    let accepted = false;
+    parser.setLogger((event) => {
+      if (event === "accept") accepted = true;
+    });
+    assert.equal(
+      parser.parse(source, null, { progressCallback: () => accepted }),
+      null,
+    );
+    parser.setLogger(false);
+    const resumed = parser.parse(source);
+    checkList(resumed, "resumed");
+    const end = source.length;
+    resumed.edit({
+      startIndex: end,
+      oldEndIndex: end,
+      newEndIndex: end + 1,
+      startPosition: { row: 0, column: end },
+      oldEndPosition: { row: 0, column: end },
+      newEndPosition: { row: 1, column: 0 },
+    });
+    const next = `${source}\n`;
+    checkList(parser.parse(next, resumed), "reused");
+    checkList(parser.parse(next), "fresh after edit");
+  });
+}

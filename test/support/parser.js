@@ -91,7 +91,7 @@ function writeSource(source) {
   return path;
 }
 
-// Replay edit prefixes because the CLI returns only the final CST.
+// The CLI returns only the final CST.
 export function parse(source, edits = []) {
   const path = writeSource(source);
   const arguments_ = [
