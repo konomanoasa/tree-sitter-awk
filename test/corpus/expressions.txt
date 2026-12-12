@@ -55,6 +55,35 @@ $1 ~ a /=x/
 ---
 
 ==================
+Slash equals after an updated field begins an assignment
+:error
+==================
+$1++ /=x/
+---
+
+==================
+Slash equals after a negated updated field begins a regexp
+==================
+-$1++ /=x/
+---
+
+(program
+  (rule
+    pattern: (concatenation_expression
+      left: (unary_expression
+        operand: (update_expression
+          operand: (field_reference
+            index: (number
+              integer: (number_digits)))))
+      right: (regexp
+        pattern: (regular_expression
+          (regex_branch
+            (regex_character
+              (regex_text))
+            (regex_character
+              (regex_text))))))))
+
+==================
 Parenthesized typed regexp assignment can be a logical operand
 ==================
 (v = @/a/) || 1

@@ -31,6 +31,92 @@ BEGIN {print systime (3)}
                   integer: (number_digits))))))))))
 
 ==================
+The assignment after a function shadows the builtin only on the left
+==================
+function f(systime) {}
+systime = systime()
+---
+
+(program
+  (function_definition
+    name: (identifier)
+    parameters: (parameter_list
+      (identifier))
+    body: (block))
+  (rule
+    pattern: (assignment_expression
+      left: (identifier)
+      right: (function_call
+        name: (builtin_function)
+        arguments: (argument_list)))))
+
+==================
+Separators preserve shadowing for a qualified name before a spaced parenthesis
+==================
+function f(systime) {}
+; # separator
+\
+awk::systime (3)
+---
+
+(program
+  (function_definition
+    name: (identifier)
+    parameters: (parameter_list
+      (identifier))
+    body: (block))
+  (comment)
+  (line_continuation)
+  (rule
+    pattern: (concatenation_expression
+      left: (qualified_name
+        namespace: (identifier)
+        name: (identifier))
+      right: (parenthesized_expression
+        (number
+          integer: (number_digits))))))
+
+==================
+An adjacent parenthesis calls the shadowed name after a function
+==================
+function f(systime) {}systime(3)
+---
+
+(program
+  (function_definition
+    name: (identifier)
+    parameters: (parameter_list
+      (identifier))
+    body: (block))
+  (rule
+    pattern: (function_call
+      name: (identifier)
+      arguments: (argument_list
+        argument: (number
+          integer: (number_digits))))))
+
+==================
+Only the first BEGINFILE after a matching parameter is an ordinary pattern
+==================
+function f(BEGINFILE) {}
+BEGINFILE {}
+BEGINFILE {}
+---
+
+(program
+  (function_definition
+    name: (identifier)
+    parameters: (parameter_list
+      (identifier))
+    body: (block))
+  (rule
+    pattern: (identifier)
+    action: (block))
+  (rule
+    pattern: (special_pattern)
+    action: (block)))
+
+==================
 Directive text keeps ordinary backslashes and escaped quote distinct
 ==================
 @ include "a\qb\"c\
@@ -395,6 +481,30 @@ Qualified name cannot contain a gap after separator
 :error
 ==================
 BEGIN {print lib:: x}
+---
+
+==================
+An opening parenthesis after a function ends parameter shadowing
+:error
+==================
+function f(systime) {}
+(systime = 3)
+---
+
+==================
+A different first name ends shadowing for all parameters
+:error
+==================
+function f(systime, mkbool) {}
+x = mkbool
+---
+
+==================
+An awk-qualified keyword remains reserved immediately after a function
+:error
+==================
+function f(switch) {}
+awk::switch = 3
 ---
 
 ==================

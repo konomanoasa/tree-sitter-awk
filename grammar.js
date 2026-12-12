@@ -76,6 +76,7 @@ const externalTokens = [
   "string_end",
   "string_content",
   "directive_start",
+  "empty_directive_start",
   "namespace_start",
   "directive_end",
   "directive_text",
@@ -111,8 +112,9 @@ const operatorLayout = ($) =>
 
 const directive = (name, operand) => ($) =>
   seq("@", name, operand($), choice(";", "\n", $._end_of_input));
-const pathDirective = (name) =>
-  directive(name, ($) => field("path", $.directive_string));
+const path = ($) => field("path", $.directive_string);
+const emptyPath = ($) =>
+  field("path", alias($._empty_directive_string, $.directive_string));
 
 const quoted = ($, start, content, end) =>
   seq(
@@ -309,7 +311,10 @@ function contextRules(context, output) {
   const subscriptList = ($, closing) =>
     seq("[", commaList(index($), ref($, "index_tail")), closing);
   const assignment = ($) =>
-    named($, "assignment_operation", "assignment_expression");
+    choice(
+      named($, "assignment_operation", "assignment_expression"),
+      ref($, "updated_field_assignment"),
+    );
   const typedAssignment = ($) =>
     named($, "typed_assignment", "assignment_expression");
   const membership = ($) =>
@@ -438,12 +443,7 @@ function contextRules(context, output) {
           field("right", ref($, "unary")),
         ),
       ),
-    assignment: level(
-      ref,
-      "assignment",
-      "conditional",
-      "assignment_expression",
-    ),
+    assignment: ($) => choice(ref($, "conditional"), assignment($)),
     assignment_operation: ($) =>
       prec.right(
         1,
@@ -465,6 +465,8 @@ function contextRules(context, output) {
           field("right", ref($, "assignment")),
         ),
       ),
+    updated_field_assignment: ($) =>
+      seq(updatedField($), $._divide_assign, $._field_increment),
     typed_assignment: ($) =>
       seq(
         field("left", lvalue($)),
@@ -644,7 +646,20 @@ const definition = {
               choice(";", "\n"),
               repeat("\n"),
             ),
-            seq($._directive, repeat("\n"), $._after_directive),
+            seq(
+              choice($.include_directive, $.nsinclude_directive),
+              repeat("\n"),
+            ),
+            seq(
+              choice(
+                $.load_directive,
+                $.namespace_directive,
+                alias($._empty_include_directive, $.include_directive),
+                alias($._empty_nsinclude_directive, $.nsinclude_directive),
+              ),
+              repeat("\n"),
+              $._after_directive,
+            ),
           ),
         ),
         optional(alias($._pattern_rule, $.rule)),
@@ -697,17 +712,13 @@ const definition = {
       ),
     parameter_list: ($) =>
       seq("(", optional(commaList(alias($._parameter, $.identifier))), ")"),
-    _directive: ($) =>
-      choice(
-        $.namespace_directive,
-        $.include_directive,
-        $.nsinclude_directive,
-        $.load_directive,
-      ),
-    include_directive: pathDirective("include"),
-    nsinclude_directive: pathDirective("nsinclude"),
-    load_directive: pathDirective("load"),
+    include_directive: directive("include", path),
+    nsinclude_directive: directive("nsinclude", path),
+    _empty_include_directive: directive("include", emptyPath),
+    _empty_nsinclude_directive: directive("nsinclude", emptyPath),
+    load_directive: directive("load", ($) => choice(path($), emptyPath($))),
     directive_string: directiveString(($) => $._directive_start),
+    _empty_directive_string: directiveString(($) => $._empty_directive_start),
     namespace_directive: directive("namespace", ($) =>
       field("name", alias($._namespace_string, $.directive_string)),
     ),
@@ -879,7 +890,7 @@ const definition = {
       ($) => $._call_qualifier,
       ($) => alias($._qualified_identifier, $.identifier),
     ),
-    // Prevent keyword-prefix fallback after scanner rejection.
+    // Block keyword prefixes on scanner rejection.
     _word: () => /[A-Za-z_][A-Za-z0-9_]*/,
     number: ($) => {
       const point = alias($._number_point, $.decimal_point);
@@ -891,7 +902,7 @@ const definition = {
         $._number_boundary,
         choice(
           seq(
-            optional(alias($._number_prefix, $.literal_prefix)),
+            optional(alias($._number_prefix, $.base_prefix)),
             field("integer", alias($._number_integer, $.number_digits)),
             optional(seq(point, optional(fraction))),
           ),
@@ -988,7 +999,7 @@ const definition = {
     regex_group: ($) =>
       seq(
         field("opening", regexSymbol($, "group_open", $.regex_delimiter)),
-        optional(field("pattern", $.regular_expression)),
+        optional(field("body", $.regular_expression)),
         field("closing", regexSymbol($, "group_close", $.regex_delimiter)),
       ),
     regex_bracket_expression: ($) =>
@@ -1036,9 +1047,13 @@ const definition = {
     regex_interval: ($) =>
       seq(
         field("opening", regexSymbol($, "interval_open", $.regex_delimiter)),
-        field("minimum", $.regex_count),
-        optional(
-          seq($._symbol_comma, optional(field("maximum", $.regex_count))),
+        choice(
+          field("count", $.regex_count),
+          seq(
+            field("minimum", $.regex_count),
+            $._symbol_comma,
+            optional(field("maximum", $.regex_count)),
+          ),
         ),
         field("closing", regexSymbol($, "interval_close", $.regex_delimiter)),
       ),
@@ -1062,7 +1077,7 @@ const definition = {
                 "opening",
                 alias($[`_form_${form}_open`], $.regex_delimiter),
               ),
-              field("payload", $[payload]),
+              field(form === "class" ? "name" : "element", $[payload]),
               field(
                 "closing",
                 alias($[`_form_${form}_close`], $.regex_delimiter),

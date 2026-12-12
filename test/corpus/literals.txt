@@ -14,13 +14,13 @@ BEGIN {print 018, 021, 0xff, 0x1.fp2, 1.0f, .5e2}
             argument: (number
               integer: (number_digits))
             argument: (number
-              (literal_prefix)
+              (base_prefix)
               integer: (number_digits))
             argument: (number
-              (literal_prefix)
+              (base_prefix)
               integer: (number_digits))
             argument: (number
-              (literal_prefix)
+              (base_prefix)
               integer: (number_digits)
               (decimal_point)
               fraction: (number_digits)
@@ -214,7 +214,7 @@ Incomplete hexadecimal exponent starts the following identifier
   (rule
     pattern: (concatenation_expression
       left: (number
-        (literal_prefix)
+        (base_prefix)
         integer: (number_digits)
         (decimal_point)
         fraction: (number_digits))
@@ -322,6 +322,13 @@ $_"x"
         index: (identifier))
       right: (string
         (string_content)))))
+
+==================
+Localized string is not an update target
+:error
+==================
+++_"x"
+---
 
 ==================
 Backslash CR includes the following escape code in strings

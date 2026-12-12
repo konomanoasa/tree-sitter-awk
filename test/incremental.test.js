@@ -111,6 +111,26 @@ test("awk: parameter edits change body classification and keep following functio
   edited(final, initial, [{ byte: 11, deleteBytes: 5, insert: "systime" }]);
 });
 
+test("awk: parameter and separator edits reclassify the first token after a function", () => {
+  const prefix = "function f(systime) {}\n";
+  for (const name of ["systime", "awk::systime"]) {
+    const pattern = `${name} (3)`;
+    const source = prefix + pattern;
+    const local = `function f(local) {}\n${pattern}`;
+    edited(local, source, [{ byte: 11, deleteBytes: 5, insert: "systime" }]);
+    edited(source, local, [{ byte: 11, deleteBytes: 7, insert: "local" }]);
+    const separator = "; # comment\n\\\n";
+    const separated = prefix + separator + pattern;
+    edited(source, separated, [
+      { byte: prefix.length, deleteBytes: 0, insert: separator },
+    ]);
+    const byte = prefix.length + separator.length;
+    const intervening = `${prefix}${separator}1 + ${pattern}`;
+    edited(separated, intervening, [{ byte, deleteBytes: 0, insert: "1 + " }]);
+    edited(intervening, separated, [{ byte, deleteBytes: 4, insert: "" }]);
+  }
+});
+
 test("awk: top-level repairs retain adjacent definitions and directive namespace changes", () => {
   for (const [initial, final, edit] of [
     [";BEGIN {}", "BEGIN {}", { byte: 0, deleteBytes: 1, insert: "" }],
@@ -240,8 +260,14 @@ test("awk: do completion edits restore statement and else ownership", () => {
   }
 });
 
-test("awk: regexp repairs restore endpoint order and raw slash boundaries", () => {
-  for (const { initial, final, byte, deleteBytes, insert } of [
+test("awk: escaping a slash restores the host regexp boundary", () => {
+  edited("/]x[/]/", String.raw`/]x[\/]/`, [
+    { byte: 4, deleteBytes: 0, insert: "\\" },
+  ]);
+});
+
+test("awk: regexp edits preserve roles across value changes and reclassify delimiters", () => {
+  const changes = [
     {
       initial: "/[z-a]/",
       final: "/[z-z]/",
@@ -257,18 +283,19 @@ test("awk: regexp repairs restore endpoint order and raw slash boundaries", () =
       insert: "z",
     },
     {
-      initial: "/]x[/]/",
-      final: String.raw`/]x[\/]/`,
-      byte: 4,
-      deleteBytes: 0,
-      insert: "\\",
+      initial: String.raw`/[\x81-\x80]/`,
+      final: String.raw`/[\x80-\x80]/`,
+      byte: 5,
+      deleteBytes: 1,
+      insert: "0",
     },
-  ])
-    edited(initial, final, [{ byte, deleteBytes, insert }]);
-});
-
-test("awk: regexp edits reclassify intervals ranges raw slash boundaries and byte escapes", () => {
-  const changes = [
+    {
+      initial: String.raw`/[a-\u0100]/`,
+      final: String.raw`/[a-\u00ff]/`,
+      byte: 7,
+      deleteBytes: 3,
+      insert: "0ff",
+    },
     {
       initial: "/[[:alpha:]-a]/",
       final: "/[[=a=]-a]/",
@@ -277,11 +304,18 @@ test("awk: regexp edits reclassify intervals ranges raw slash boundaries and byt
       insert: "=a=",
     },
     {
-      initial: "/a{1,2}/",
-      final: "/a{1,3}/",
+      initial: "/a{2,3}/",
+      final: "/a{2,1}/",
       byte: 5,
       deleteBytes: 1,
-      insert: "3",
+      insert: "1",
+    },
+    {
+      initial: "/a{255}/",
+      final: "/a{256}/",
+      byte: 5,
+      deleteBytes: 1,
+      insert: "6",
     },
     {
       initial: "/a{,2}/",

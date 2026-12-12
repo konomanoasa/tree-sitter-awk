@@ -33,7 +33,7 @@ Numeric escapes create group delimiters
           (regex_group
             opening: (regex_delimiter
               escape: (escape_sequence))
-            pattern: (regular_expression
+            body: (regular_expression
               (regex_branch
                 (regex_character
                   (regex_text))))
@@ -101,7 +101,7 @@ Numeric escape creates a quantifier
 ==================
 Numeric escapes construct an interval and its counts
 ==================
-/a\x7b\061\x2c\062\x7d/
+/a\x7b\062\x2c\061\x7d/
 ---
 
 (program
@@ -149,9 +149,9 @@ Repeated quantifiers retain their own non-greedy modifiers
               operator: (regex_operator))))))))
 
 ==================
-Intervals preserve minimum maximum and modifier without synthesized counts
+Large and reversed counts preserve interval fields and the modifier
 ==================
-/a{0}{255}{1,}{1,2}?/
+/a{0}{256}{18446744073709551616,}{2,1}?/
 ---
 
 (program
@@ -165,13 +165,13 @@ Intervals preserve minimum maximum and modifier without synthesized counts
             quantifier: (regex_quantifier
               interval: (regex_interval
                 opening: (regex_delimiter)
-                minimum: (regex_count
+                count: (regex_count
                   (regex_digits))
                 closing: (regex_delimiter)))
             quantifier: (regex_quantifier
               interval: (regex_interval
                 opening: (regex_delimiter)
-                minimum: (regex_count
+                count: (regex_count
                   (regex_digits))
                 closing: (regex_delimiter)))
             quantifier: (regex_quantifier
@@ -227,13 +227,6 @@ Non-ASCII source remains a whole code point repetition operand
               operator: (regex_operator))))))))
 
 ==================
-An interval cannot exceed the MinRX count limit
-:error
-==================
-/a{256}/
----
-
-==================
 Escaped non-octal digit contributes to the interval count
 ==================
 /a{1\9}/
@@ -250,17 +243,10 @@ Escaped non-octal digit contributes to the interval count
             quantifier: (regex_quantifier
               interval: (regex_interval
                 opening: (regex_delimiter)
-                minimum: (regex_count
+                count: (regex_count
                   (regex_digits)
                   escape: (escape_sequence))
                 closing: (regex_delimiter)))))))))
-
-==================
-Interval maximum cannot be less than its minimum
-:error
-==================
-/a{2,1}/
----
 
 ==================
 An opened interval cannot return to literal braces
@@ -379,17 +365,17 @@ POSIX classes collating symbols and equivalence classes retain payloads
             opening: (regex_delimiter)
             (regex_posix_class
               opening: (regex_delimiter)
-              payload: (regex_class_name
+              name: (regex_class_name
                 (regex_text))
               closing: (regex_delimiter))
             (regex_collating_symbol
               opening: (regex_delimiter)
-              payload: (regex_collating_element
+              element: (regex_collating_element
                 (regex_text))
               closing: (regex_delimiter))
             (regex_equivalence_class
               opening: (regex_delimiter)
-              payload: (regex_collating_element
+              element: (regex_collating_element
                 (regex_text))
               closing: (regex_delimiter))
             (regex_character
@@ -411,7 +397,7 @@ Character class closing marker may be a numeric escape
             opening: (regex_delimiter)
             (regex_posix_class
               opening: (regex_delimiter)
-              payload: (regex_class_name
+              name: (regex_class_name
                 (regex_text))
               closing: (regex_delimiter
                 escape: (escape_sequence)))
@@ -432,7 +418,7 @@ Collating form closing bracket may be a numeric escape
             opening: (regex_delimiter)
             (regex_collating_symbol
               opening: (regex_delimiter)
-              payload: (regex_collating_element
+              element: (regex_collating_element
                 (regex_text))
               closing: (regex_delimiter
                 escape: (escape_sequence)))
@@ -453,7 +439,7 @@ Outer bracket after an equivalence class may be a numeric escape
             opening: (regex_delimiter)
             (regex_equivalence_class
               opening: (regex_delimiter)
-              payload: (regex_collating_element
+              element: (regex_collating_element
                 (regex_text))
               closing: (regex_delimiter))
             closing: (regex_delimiter
@@ -467,9 +453,9 @@ Decoded closing bracket leaves the source bracket open
 ---
 
 ==================
-Collating symbol can be a range endpoint
+Reversed collating symbols retain their range fields
 ==================
-/[[.a.]-[.c.]]/
+/[[.z.]-[.a.]]/
 ---
 
 (program
@@ -482,13 +468,13 @@ Collating symbol can be a range endpoint
             (regex_range
               start: (regex_collating_symbol
                 opening: (regex_delimiter)
-                payload: (regex_collating_element
+                element: (regex_collating_element
                   (regex_text))
                 closing: (regex_delimiter))
               operator: (regex_operator)
               end: (regex_collating_symbol
                 opening: (regex_delimiter)
-                payload: (regex_collating_element
+                element: (regex_collating_element
                   (regex_text))
                 closing: (regex_delimiter)))
             closing: (regex_delimiter)))))))
@@ -509,7 +495,7 @@ Collating forms read the backslash of an undecoded escape literally
             (regex_range
               start: (regex_collating_symbol
                 opening: (regex_delimiter)
-                payload: (regex_collating_element
+                element: (regex_collating_element
                   (regex_text))
                 closing: (regex_delimiter))
               operator: (regex_operator)
@@ -520,7 +506,7 @@ Collating forms read the backslash of an undecoded escape literally
             opening: (regex_delimiter)
             (regex_equivalence_class
               opening: (regex_delimiter)
-              payload: (regex_collating_element
+              element: (regex_collating_element
                 (regex_text))
               closing: (regex_delimiter))
             closing: (regex_delimiter))
@@ -528,7 +514,7 @@ Collating forms read the backslash of an undecoded escape literally
             opening: (regex_delimiter)
             (regex_collating_symbol
               opening: (regex_delimiter)
-              payload: (regex_collating_element
+              element: (regex_collating_element
                 escape: (escape_sequence))
               closing: (regex_delimiter))
             closing: (regex_delimiter)))))))
@@ -548,7 +534,7 @@ Equivalence classes accept single high bytes
             opening: (regex_delimiter)
             (regex_equivalence_class
               opening: (regex_delimiter)
-              payload: (regex_collating_element
+              element: (regex_collating_element
                 escape: (escape_sequence))
               closing: (regex_delimiter))
             closing: (regex_delimiter)))))))
@@ -568,62 +554,62 @@ All twelve POSIX character classes are supported
             opening: (regex_delimiter)
             (regex_posix_class
               opening: (regex_delimiter)
-              payload: (regex_class_name
+              name: (regex_class_name
                 (regex_text))
               closing: (regex_delimiter))
             (regex_posix_class
               opening: (regex_delimiter)
-              payload: (regex_class_name
+              name: (regex_class_name
                 (regex_text))
               closing: (regex_delimiter))
             (regex_posix_class
               opening: (regex_delimiter)
-              payload: (regex_class_name
+              name: (regex_class_name
                 (regex_text))
               closing: (regex_delimiter))
             (regex_posix_class
               opening: (regex_delimiter)
-              payload: (regex_class_name
+              name: (regex_class_name
                 (regex_text))
               closing: (regex_delimiter))
             (regex_posix_class
               opening: (regex_delimiter)
-              payload: (regex_class_name
+              name: (regex_class_name
                 (regex_text))
               closing: (regex_delimiter))
             (regex_posix_class
               opening: (regex_delimiter)
-              payload: (regex_class_name
+              name: (regex_class_name
                 (regex_text))
               closing: (regex_delimiter))
             (regex_posix_class
               opening: (regex_delimiter)
-              payload: (regex_class_name
+              name: (regex_class_name
                 (regex_text))
               closing: (regex_delimiter))
             (regex_posix_class
               opening: (regex_delimiter)
-              payload: (regex_class_name
+              name: (regex_class_name
                 (regex_text))
               closing: (regex_delimiter))
             (regex_posix_class
               opening: (regex_delimiter)
-              payload: (regex_class_name
+              name: (regex_class_name
                 (regex_text))
               closing: (regex_delimiter))
             (regex_posix_class
               opening: (regex_delimiter)
-              payload: (regex_class_name
+              name: (regex_class_name
                 (regex_text))
               closing: (regex_delimiter))
             (regex_posix_class
               opening: (regex_delimiter)
-              payload: (regex_class_name
+              name: (regex_class_name
                 (regex_text))
               closing: (regex_delimiter))
             (regex_posix_class
               opening: (regex_delimiter)
-              payload: (regex_class_name
+              name: (regex_class_name
                 (regex_text))
               closing: (regex_delimiter))
             closing: (regex_delimiter)))))))
@@ -643,7 +629,7 @@ Hyphen after a character class is a literal member
             opening: (regex_delimiter)
             (regex_posix_class
               opening: (regex_delimiter)
-              payload: (regex_class_name
+              name: (regex_class_name
                 (regex_text))
               closing: (regex_delimiter))
             (regex_character
@@ -668,7 +654,7 @@ Single-character equivalence class can start a range
             (regex_range
               start: (regex_equivalence_class
                 opening: (regex_delimiter)
-                payload: (regex_collating_element
+                element: (regex_collating_element
                   (regex_text))
                 closing: (regex_delimiter))
               operator: (regex_operator)
@@ -728,7 +714,7 @@ Collating byte endpoints share Unicode escape values
             (regex_range
               start: (regex_collating_symbol
                 opening: (regex_delimiter)
-                payload: (regex_collating_element
+                element: (regex_collating_element
                   escape: (escape_sequence))
                 closing: (regex_delimiter))
               operator: (regex_operator)
@@ -751,7 +737,7 @@ Non-ASCII source remains one code point per collating payload
             opening: (regex_delimiter)
             (regex_collating_symbol
               opening: (regex_delimiter)
-              payload: (regex_collating_element
+              element: (regex_collating_element
                 (regex_text))
               closing: (regex_delimiter))
             closing: (regex_delimiter))
@@ -759,15 +745,15 @@ Non-ASCII source remains one code point per collating payload
             opening: (regex_delimiter)
             (regex_equivalence_class
               opening: (regex_delimiter)
-              payload: (regex_collating_element
+              element: (regex_collating_element
                 (regex_text))
               closing: (regex_delimiter))
             closing: (regex_delimiter)))))))
 
 ==================
-GNU boundary escape has the range endpoint value of b inside a bracket
+GNU boundary escapes are literal range endpoints inside brackets
 ==================
-/[\y-c]/
+/[\y-cc-\y]/
 ---
 
 (program
@@ -783,14 +769,13 @@ GNU boundary escape has the range endpoint value of b inside a bracket
               operator: (regex_operator)
               end: (regex_character
                 (regex_text)))
+            (regex_range
+              start: (regex_character
+                (regex_text))
+              operator: (regex_operator)
+              end: (regex_character
+                escape: (escape_sequence)))
             closing: (regex_delimiter)))))))
-
-==================
-Range ending in GNU boundary escape rejects a start above b
-:error
-==================
-/[c-\y]/
----
 
 ==================
 Continuation after an opening bracket keeps the leading literal closing bracket
@@ -944,13 +929,6 @@ Leading literal closing bracket preserves slash as a member
             closing: (regex_delimiter)))))))
 
 ==================
-Reversed collating range endpoints are rejected
-:error
-==================
-/[[.z.]-[.a.]]/
----
-
-==================
 Equivalence class cannot end a range
 :error
 ==================
@@ -1032,7 +1010,7 @@ Raw slash can follow a character class in a bracket
             opening: (regex_delimiter)
             (regex_posix_class
               opening: (regex_delimiter)
-              payload: (regex_class_name
+              name: (regex_class_name
                 (regex_text))
               closing: (regex_delimiter))
             (regex_character
@@ -1253,6 +1231,35 @@ Unicode escapes above 255 are literal question marks
             escape: (escape_sequence)))))))
 
 ==================
+Numeric backslash before a replaced Unicode escape leaves its question mark bare
+==================
+/\x5c\u0100[Z-\x5c\u0100]/
+---
+
+(program
+  (rule
+    pattern: (regexp
+      pattern: (regular_expression
+        (regex_branch
+          (regex_repetition
+            operand: (regex_character
+              escape: (escape_sequence))
+            quantifier: (regex_quantifier
+              operator: (regex_operator
+                escape: (escape_sequence))))
+          (regex_bracket_expression
+            opening: (regex_delimiter)
+            (regex_range
+              start: (regex_character
+                (regex_text))
+              operator: (regex_operator)
+              end: (regex_character
+                escape: (escape_sequence)))
+            (regex_character
+              escape: (escape_sequence))
+            closing: (regex_delimiter)))))))
+
+==================
 Numeric backslash makes b a boundary and y a literal
 ==================
 /\x5cb\x5cy/
@@ -1282,13 +1289,6 @@ Escaped backslash cannot precede the closing slash
 :error
 ==================
 x = /a\x5c/ / 1
----
-
-==================
-Reversed escaped range endpoints are rejected
-:error
-==================
-/[\x7a-\u0061]/
 ---
 
 ==================
@@ -1349,7 +1349,7 @@ Increasing byte endpoints form a range
             closing: (regex_delimiter)))))))
 
 ==================
-Octal and hex byte endpoints share numeric order
+Octal and hex escapes retain their range fields
 ==================
 /[\x80-\200]/
 ---
@@ -1391,7 +1391,7 @@ ASCII can start a range ending in a high byte
             closing: (regex_delimiter)))))))
 
 ==================
-Quoted bytes keep their numeric endpoint value
+Quoted bytes keep both escapes in the start field
 ==================
 /[\x5c\x80-\u0080]/
 ---
@@ -1410,6 +1410,30 @@ Quoted bytes keep their numeric endpoint value
               operator: (regex_operator)
               end: (regex_character
                 escape: (escape_sequence)))
+            closing: (regex_delimiter)))))))
+
+==================
+Escaped y after a numeric backslash starts a range
+==================
+/[\x5c\y-c]/
+---
+
+(program
+  (rule
+    pattern: (regexp
+      pattern: (regular_expression
+        (regex_branch
+          (regex_bracket_expression
+            opening: (regex_delimiter)
+            (regex_character
+              escape: (escape_sequence)
+              (regex_text))
+            (regex_range
+              start: (regex_character
+                (regex_text))
+              operator: (regex_operator)
+              end: (regex_character
+                (regex_text)))
             closing: (regex_delimiter)))))))
 
 ==================
@@ -1464,9 +1488,9 @@ Empty regexp has no pattern
     pattern: (regexp)))
 
 ==================
-Unicode and hex byte endpoints share numeric order
+Reversed hex and Unicode escapes retain their range fields
 ==================
-/[\x80-\u0080]/
+/[\x7a-\u0061]/
 ---
 
 (program
@@ -1485,9 +1509,9 @@ Unicode and hex byte endpoints share numeric order
             closing: (regex_delimiter)))))))
 
 ==================
-Unicode range endpoints use character order
+Reversed ASCII and Unicode endpoints retain their range fields
 ==================
-/[é-ê]/
+/[z-aê-é]/
 ---
 
 (program
@@ -1503,21 +1527,13 @@ Unicode range endpoints use character order
               operator: (regex_operator)
               end: (regex_character
                 (regex_text)))
+            (regex_range
+              start: (regex_character
+                (regex_text))
+              operator: (regex_operator)
+              end: (regex_character
+                (regex_text)))
             closing: (regex_delimiter)))))))
-
-==================
-Reversed byte endpoints are rejected
-:error
-==================
-/[\xff-\x80]/
----
-
-==================
-Unicode replacement changes range endpoint order
-:error
-==================
-/[a-\u0100]/
----
 
 ==================
 Ranges cannot reuse an endpoint
@@ -1531,18 +1547,4 @@ Three consecutive hyphens do not form a range chain
 :error
 ==================
 /[a---c]/
----
-
-==================
-Reversed literal range endpoints are rejected
-:error
-==================
-/[z-a]/
----
-
-==================
-Reversed Unicode range endpoints are rejected
-:error
-==================
-/[ê-é]/
 ---

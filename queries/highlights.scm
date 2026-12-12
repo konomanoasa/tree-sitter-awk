@@ -5,7 +5,7 @@
 (builtin_function) @function.builtin
 
 [
-  (literal_prefix)
+  (base_prefix)
   (literal_suffix)
   (number_digits)
   (decimal_point)
@@ -58,50 +58,105 @@
 "return" @keyword.return
 
 [
-  "+"
-  "-"
-  "*"
-  "/"
-  "%"
-  "^"
-  "**"
-  "="
-  "+="
-  "-="
-  "*="
-  "/="
-  "%="
-  "^="
-  "**="
-  "++"
-  "--"
-  "!"
-  "&&"
-  "||"
-  "<"
-  "<="
-  "=="
-  "!="
-  ">="
-  ">"
-  "~"
-  "!~"
-  "$"
-  "|"
-  "|&"
-  ">>"
-  "?"
-  ":"
-] @operator
+  (assignment_expression
+    operator: _ @operator)
+  (binary_expression
+    operator: _ @operator)
+  (unary_expression
+    operator: _ @operator)
+  (update_expression
+    operator: _ @operator)
+  (field_reference
+    operator: _ @operator)
+  (conditional_expression
+    [
+      "?"
+      ":"
+    ] @operator)
+  (getline_expression
+    operator: _ @operator)
+  (output_redirection
+    operator: _ @operator)
+]
 
 [
-  "("
-  ")"
-  "["
-  "]"
-  "{"
-  "}"
-] @punctuation.bracket
+  (block
+    [
+      "{"
+      "}"
+    ] @punctuation.bracket)
+  (switch_statement
+    [
+      "("
+      ")"
+      "{"
+      "}"
+    ] @punctuation.bracket)
+  (if_statement
+    [
+      "("
+      ")"
+    ] @punctuation.bracket)
+  (while_statement
+    [
+      "("
+      ")"
+    ] @punctuation.bracket)
+  (do_statement
+    [
+      "("
+      ")"
+    ] @punctuation.bracket)
+  (for_statement
+    [
+      "("
+      ")"
+    ] @punctuation.bracket)
+  (for_in_statement
+    [
+      "("
+      ")"
+    ] @punctuation.bracket)
+  (parenthesized_expression
+    [
+      "("
+      ")"
+    ] @punctuation.bracket)
+  (parameter_list
+    [
+      "("
+      ")"
+    ] @punctuation.bracket)
+  (argument_list
+    [
+      "("
+      ")"
+    ] @punctuation.bracket)
+  (output_arguments
+    [
+      "("
+      ")"
+    ] @punctuation.bracket)
+  (index_list
+    [
+      "("
+      ")"
+    ] @punctuation.bracket)
+  (subscript_list
+    [
+      "["
+      "]"
+    ] @punctuation.bracket)
+  (regex_delimiter
+    [
+      "("
+      ")"
+      "["
+      "]"
+      "{"
+      "}"
+    ] @punctuation.bracket)
+]
 
 [
   ","
@@ -128,13 +183,31 @@
   "\"" @punctuation.delimiter)
 
 [
-  "@"
-  "_"
-  "include"
-  "load"
-  "namespace"
-  "nsinclude"
-] @keyword.directive
+  (namespace_directive
+    [
+      "@"
+      "namespace"
+    ] @keyword.directive)
+  (include_directive
+    [
+      "@"
+      "include"
+    ] @keyword.directive)
+  (nsinclude_directive
+    [
+      "@"
+      "nsinclude"
+    ] @keyword.directive)
+  (load_directive
+    [
+      "@"
+      "load"
+    ] @keyword.directive)
+  (localized_string
+    "_" @keyword.directive)
+  (directive_string
+    "_" @keyword.directive)
+]
 
 (indirect_function_call
   "@" @operator)
@@ -169,10 +242,27 @@
   (regex_text) @string.regexp)
 
 (regex_operator
-  (regex_text) @operator)
+  [
+    "|"
+    "*"
+    "+"
+    "?"
+    "-"
+    (regex_text)
+  ] @operator)
 
 (regex_anchor
-  (regex_text) @operator)
+  [
+    "^"
+    "$"
+    (regex_text)
+  ] @operator)
+
+(regex_bracket_expression
+  "^" @operator)
+
+(regex_repetition_modifier
+  "?" @operator)
 
 (regex_wildcard
   [

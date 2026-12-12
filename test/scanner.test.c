@@ -161,15 +161,14 @@ static void assert_recovery_steps(
 static void recovery_retains_literal_boundaries_and_resumable_state(void) {
   const Scanner interval = {
     .literal = REGEXP,
-    .regexp =
-      {.interval = true, .interval_maximum = true, .interval_minimum = 2},
+    .regexp = {.interval = true},
   };
   const RecoveryStep bracket[] = {
     {RX_COUNT, ERROR_SENTINEL, 0},
     {ERROR_SENTINEL, ERROR_SENTINEL, 6},
     {ERROR_SENTINEL, REGEXP_END, 7},
   };
-  assert_recovery_steps(interval, "1}[/]b/", bracket, 3);
+  assert_recovery_steps(interval, "x}[/]b/", bracket, 3);
   const RecoveryStep escaped[] = {
     {RX_COUNT, ERROR_SENTINEL, 0},
     {ERROR_SENTINEL, ERROR_SENTINEL, 2},
@@ -177,7 +176,7 @@ static void recovery_retains_literal_boundaries_and_resumable_state(void) {
     {ERROR_SENTINEL, ERROR_SENTINEL, 5},
     {ERROR_SENTINEL, REGEXP_END, 6},
   };
-  assert_recovery_steps(interval, "1}\\/b/", escaped, 5);
+  assert_recovery_steps(interval, "x}\\/b/", escaped, 5);
   const RecoveryStep first_bracket[] = {
     {RX_COUNT, ERROR_SENTINEL, 0},
     {ERROR_SENTINEL, ERROR_SENTINEL, 5},
@@ -191,7 +190,7 @@ static void recovery_retains_literal_boundaries_and_resumable_state(void) {
     {ERROR_SENTINEL, ERROR_SENTINEL, 7},
     {ERROR_SENTINEL, REGEXP_END, 8},
   };
-  assert_recovery_steps(interval, "1}[\\\n/]/", continuation, 5);
+  assert_recovery_steps(interval, "x}[\\\n/]/", continuation, 5);
   const Scanner class = {
     .literal = REGEXP,
     .regexp = {
@@ -271,6 +270,20 @@ static void recovery_retains_literal_boundaries_and_resumable_state(void) {
 }
 
 static void resumed_tokens_match_uninterrupted_scanning(void) {
+  const enum Token after_function[] = {
+    PARAMETER,
+    FUNCTION_END,
+    LINE_CONTINUATION,
+    QUALIFIER,
+    QUALIFIED_SEPARATOR,
+    QUALIFIED_IDENTIFIER,
+    BUILTIN
+  };
+  assert_resumed_tokens(
+    "systime \\\r\nawk::systime systime",
+    after_function,
+    sizeof(after_function) / sizeof(*after_function)
+  );
   const enum Token field_update[] = {FIELD_POSTFIX, FIELD_DECREMENT};
   assert_resumed_tokens(
     "--",
@@ -320,7 +333,7 @@ static void resumed_tokens_match_uninterrupted_scanning(void) {
     REGEXP_END
   };
   assert_resumed_tokens(
-    "/a{1,2}?/",
+    "/a{256,1}?/",
     interval,
     sizeof(interval) / sizeof(*interval)
   );
@@ -407,7 +420,7 @@ static void resumed_tokens_match_uninterrupted_scanning(void) {
     REGEX_RAW,
     REGEXP_END
   };
-  assert_resumed_tokens("/[a-z]/", range, sizeof(range) / sizeof(*range));
+  assert_resumed_tokens("/[z-a]/", range, sizeof(range) / sizeof(*range));
   const enum Token byte_range[] = {
     REGEXP_START,
     RX_BRACKET_OPEN,

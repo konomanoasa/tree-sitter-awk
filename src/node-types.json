@@ -2781,6 +2781,10 @@
       "required": false,
       "types": [
         {
+          "type": "base_prefix",
+          "named": true
+        },
+        {
           "type": "decimal_point",
           "named": true
         },
@@ -2790,10 +2794,6 @@
         },
         {
           "type": "exponent_sign",
-          "named": true
-        },
-        {
-          "type": "literal_prefix",
           "named": true
         },
         {
@@ -3656,22 +3656,22 @@
           }
         ]
       },
+      "element": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "regex_collating_element",
+            "named": true
+          }
+        ]
+      },
       "opening": {
         "multiple": false,
         "required": true,
         "types": [
           {
             "type": "regex_delimiter",
-            "named": true
-          }
-        ]
-      },
-      "payload": {
-        "multiple": false,
-        "required": true,
-        "types": [
-          {
-            "type": "regex_collating_element",
             "named": true
           }
         ]
@@ -3752,22 +3752,22 @@
           }
         ]
       },
+      "element": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "regex_collating_element",
+            "named": true
+          }
+        ]
+      },
       "opening": {
         "multiple": false,
         "required": true,
         "types": [
           {
             "type": "regex_delimiter",
-            "named": true
-          }
-        ]
-      },
-      "payload": {
-        "multiple": false,
-        "required": true,
-        "types": [
-          {
-            "type": "regex_collating_element",
             "named": true
           }
         ]
@@ -3778,6 +3778,16 @@
     "type": "regex_group",
     "named": true,
     "fields": {
+      "body": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "regular_expression",
+            "named": true
+          }
+        ]
+      },
       "closing": {
         "multiple": false,
         "required": true,
@@ -3794,16 +3804,6 @@
         "types": [
           {
             "type": "regex_delimiter",
-            "named": true
-          }
-        ]
-      },
-      "pattern": {
-        "multiple": false,
-        "required": false,
-        "types": [
-          {
-            "type": "regular_expression",
             "named": true
           }
         ]
@@ -3820,6 +3820,16 @@
         "types": [
           {
             "type": "regex_delimiter",
+            "named": true
+          }
+        ]
+      },
+      "count": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "regex_count",
             "named": true
           }
         ]
@@ -3846,7 +3856,7 @@
       },
       "minimum": {
         "multiple": false,
-        "required": true,
+        "required": false,
         "types": [
           {
             "type": "regex_count",
@@ -3924,22 +3934,22 @@
           }
         ]
       },
+      "name": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "regex_class_name",
+            "named": true
+          }
+        ]
+      },
       "opening": {
         "multiple": false,
         "required": true,
         "types": [
           {
             "type": "regex_delimiter",
-            "named": true
-          }
-        ]
-      },
-      "payload": {
-        "multiple": false,
-        "required": true,
-        "types": [
-          {
-            "type": "regex_class_name",
             "named": true
           }
         ]
@@ -5247,6 +5257,10 @@
     "named": false
   },
   {
+    "type": "base_prefix",
+    "named": true
+  },
+  {
     "type": "break",
     "named": false
   },
@@ -5343,10 +5357,6 @@
     "type": "line_continuation",
     "named": true,
     "extra": true
-  },
-  {
-    "type": "literal_prefix",
-    "named": true
   },
   {
     "type": "literal_suffix",

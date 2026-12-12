@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { mkdtempDisposableSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { grammars, root } from "../scripts/tree-sitter.js";
@@ -61,6 +63,17 @@ function check(segments) {
   );
   assert.deepEqual(highlights(source), expected, source);
 }
+
+test("awk: a lone at sign gains its operator role in an indirect call", () => {
+  assert.deepEqual(highlights("@"), [""]);
+  check([
+    ["@", "operator"],
+    ["f", "variable"],
+    ["(", "punctuation.bracket"],
+    ["x", "variable"],
+    [")", "punctuation.bracket"],
+  ]);
+});
 
 test("awk: highlight uses lexical namespace and parameter classifications", () => {
   check([
@@ -184,4 +197,73 @@ test("awk: directive quotes translation marker and escapes keep their own captur
     [" "],
     ["# comment", "comment"],
   ]);
+});
+
+test("the CLI validates capture names and renders the action keywords and braces", () => {
+  using scratch = mkdtempDisposableSync(join(tmpdir(), "awk-highlight-"));
+  const captures = join(scratch.path, "captures.txt");
+  const config = join(scratch.path, "config.json");
+  const { valid_captures } = JSON.parse(
+    readFileSync(join(root, ".tsqueryrc.json"), "utf8"),
+  );
+  const names = Object.keys(valid_captures.highlights);
+  writeFileSync(captures, `${names.join("\n")}\n`);
+  const firstThemeColor = 17;
+  writeFileSync(
+    config,
+    JSON.stringify({
+      "parser-directories": [scratch.path],
+      theme: Object.fromEntries(
+        names.map((name, index) => [name, index + firstThemeColor]),
+      ),
+    }),
+  );
+  const result = runtime.run(
+    [
+      "highlight",
+      "--check",
+      "--grammar-path",
+      ".",
+      "--captures-path",
+      captures,
+      "--config-path",
+      config,
+      "--html",
+      "--layout",
+      "fragment",
+      "--style",
+      "classes",
+    ],
+    {
+      input: "BEGIN { print 1 }\n",
+      timeout: commandTimeoutMs,
+    },
+  );
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr);
+  const code = result.stdout.match(/<pre><code>(.*?)<[/]code><[/]pre>/s);
+  assert.ok(code, result.stdout);
+  const spans = code[1].matchAll(
+    /<span class='([^']+)'>([^<]+)<[/]span>|([^<]+)/g,
+  );
+  assert.deepEqual(
+    Array.from(spans, ([, classes = "", text, plain]) => [
+      classes.replaceAll(" ", "."),
+      (text ?? plain)
+        .replaceAll("&lt;", "<")
+        .replaceAll("&gt;", ">")
+        .replaceAll("&amp;", "&"),
+    ]),
+    [
+      ["keyword", "BEGIN"],
+      ["", " "],
+      ["punctuation.bracket", "{"],
+      ["", " "],
+      ["keyword", "print"],
+      ["", " "],
+      ["number", "1"],
+      ["", " "],
+      ["punctuation.bracket", "}"],
+    ],
+  );
 });

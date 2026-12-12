@@ -4,23 +4,27 @@ import AWK from "@konomanoasa/tree-sitter-awk";
 import Parser from "tree-sitter";
 import { edited, parse } from "./support/parser.js";
 
-test("awk: removing a backslash repairs forbidden raw controls in quoted literals", () => {
+test("awk: removing a backslash repairs forbidden raw controls in literals", () => {
   const rejected = [
     0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x0e, 0x0f, 0x10, 0x11, 0x12, 0x13,
     0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1a, 0x1b, 0x1c, 0x1d, 0x1e, 0x1f,
     0x7f,
   ];
-  for (const [prefix, suffix] of [
-    ['BEGIN {print "', '"}\n'],
-    ['BEGIN {print _"', '"}\n'],
-    ['@include "', '"\nBEGIN {print 1}\n'],
-    ['@load "', '"\nBEGIN {print 1}\n'],
-    ['@nsinclude "', '"\nBEGIN {print 1}\n'],
+  for (const [prefix, between, suffix] of [
+    ['BEGIN {print "', "", '"}\n'],
+    ['BEGIN {print "', "\r", '"}\n'],
+    ['BEGIN {print _"', "", '"}\n'],
+    ['@include "', "", '"\nBEGIN {print 1}\n'],
+    ['@load "', "", '"\nBEGIN {print 1}\n'],
+    ['@nsinclude "', "", '"\nBEGIN {print 1}\n'],
+    ["/", "\r", "/\n"],
+    ["/[", "\r", "]/\n"],
+    ["/\\x5c", "\r", "/\n"],
   ]) {
     for (const leading of ["", "a"]) {
       for (const code of rejected) {
         const head = prefix + leading;
-        const tail = `${String.fromCharCode(code)}b${suffix}`;
+        const tail = `${between}${String.fromCharCode(code)}b${suffix}`;
         const initial = `${head}\\${tail}`;
         assert.equal(parse(initial).status, 1, JSON.stringify(initial));
         edited(initial, head + tail, [
@@ -33,13 +37,17 @@ test("awk: removing a backslash repairs forbidden raw controls in quoted literal
   }
 });
 
-test("awk: quoted escapes retain the permitted raw control boundaries", () => {
-  for (const code of [0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d]) {
-    for (const [prefix, suffix] of [
-      ['BEGIN {print "', '"}\n'],
-      ['@include "', '"\n'],
-    ]) {
-      const source = `${prefix}a\\${String.fromCharCode(code)}b${suffix}`;
+test("awk: escapes retain the permitted raw control boundaries", () => {
+  const quoted = [0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d];
+  const escaped = [0x01, 0x06, 0x0e, 0x1f, 0x7f];
+  for (const { prefix, codes, suffix } of [
+    { prefix: 'BEGIN {print "a\\', codes: quoted, suffix: 'b"}\n' },
+    { prefix: '@include "a\\', codes: quoted, suffix: 'b"\n' },
+    { prefix: "/a\\\r", codes: quoted, suffix: "b/\n" },
+    { prefix: "/a\\", codes: escaped, suffix: "b/\n" },
+  ]) {
+    for (const code of codes) {
+      const source = `${prefix}${String.fromCharCode(code)}${suffix}`;
       assert.equal(parse(source).status, 0, JSON.stringify(source));
     }
   }
@@ -133,22 +141,8 @@ test("awk: source brackets determine when a slash needs escaping in ordinary and
   }
 });
 
-test("awk: regexp repairs restore byte range order and single-byte collating payloads", () => {
+test("awk: regexp repairs restore single-byte collating payloads", () => {
   for (const { initial, final, byte, deleteBytes, insert } of [
-    {
-      initial: String.raw`/[\x81-\x80]/`,
-      final: String.raw`/[\x80-\x80]/`,
-      byte: 5,
-      deleteBytes: 1,
-      insert: "0",
-    },
-    {
-      initial: String.raw`/[a-\u0100]/`,
-      final: String.raw`/[a-\u00ff]/`,
-      byte: 7,
-      deleteBytes: 3,
-      insert: "0ff",
-    },
     {
       initial: String.raw`/[[=\xc3\xa9=]]/`,
       final: String.raw`/[[=\xc3=]]/`,
@@ -183,42 +177,20 @@ test("awk: rejected regexp units repair across literal boundaries and preserve n
   const suffix =
     '/) print y; z = "s"; print systime (3)}\nBEGIN {print systime (3)}';
   for (const { before, after, byte, deleteBytes, insert } of [
-    { before: "a{2,1}", after: "a{2,3}", byte: 4, deleteBytes: 1, insert: "3" },
-    {
-      before: String.raw`a{2,1}\/b`,
-      after: String.raw`a{2,3}\/b`,
+    ...[
+      "",
+      String.raw`\/b`,
+      String.raw`[\/]b`,
+      String.raw`[[:alpha:]\/]b`,
+      "[\\\n\\/]b",
+      String.raw`\\`,
+    ].map((tail) => ({
+      before: `a{2,x}${tail}`,
+      after: `a{2,3}${tail}`,
       byte: 4,
       deleteBytes: 1,
       insert: "3",
-    },
-    {
-      before: String.raw`a{2,1}[\/]b`,
-      after: String.raw`a{2,3}[\/]b`,
-      byte: 4,
-      deleteBytes: 1,
-      insert: "3",
-    },
-    {
-      before: String.raw`a{2,1}[[:alpha:]\/]b`,
-      after: String.raw`a{2,3}[[:alpha:]\/]b`,
-      byte: 4,
-      deleteBytes: 1,
-      insert: "3",
-    },
-    {
-      before: "a{2,1}[\\\n\\/]b",
-      after: "a{2,3}[\\\n\\/]b",
-      byte: 4,
-      deleteBytes: 1,
-      insert: "3",
-    },
-    {
-      before: String.raw`a{2,1}\\`,
-      after: String.raw`a{2,3}\\`,
-      byte: 4,
-      deleteBytes: 1,
-      insert: "3",
-    },
+    })),
     {
       before: String.raw`a{2,[\/]}b`,
       after: String.raw`a[\/]}b`,
@@ -292,9 +264,11 @@ test("numeric leaves partition the first literal at dialect-specific boundaries"
     0: ["0"],
     "018": ["018"],
     "0755e2": ["0755", "e", "2"],
+    "0755e": ["0755"],
     "1p5": ["1", "p5"],
     "08X": ["08", "X"],
     "0x1.8p": ["0x", "1", ".", "8"],
+    "0x1x.8": ["0x", "1", "x.8"],
     "1e2foo": ["1", "e", "2"],
   };
   for (const [source, parts] of Object.entries(spellings)) {
