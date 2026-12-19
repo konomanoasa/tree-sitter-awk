@@ -21,9 +21,10 @@ npm ci
 npm test
 ```
 
-## Specification
+## Specifications
 
-[The GNU Awk User’s Guide, Edition 5.4](https://www.gnu.org/software/gawk/manual/gawk.html)
+- [The GNU Awk User’s Guide, Edition 5.4](https://www.gnu.org/software/gawk/manual/gawk.html)
+- [GNU Awk 5.4 regular expressions](https://www.gnu.org/software/gawk/manual/html_node/Regexp.html)
 
 ## License
 
