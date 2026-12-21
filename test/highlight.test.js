@@ -119,7 +119,8 @@ test("awk: continuations in split escapes and composite regexp literals keep the
   check([
     ["/", "punctuation.delimiter"],
     ["a", "string.regexp"],
-    ["\\x2", "string.escape"],
+    ["\\x", "string.escape"],
+    ["2", "string.escape"],
     ["\\\n", "punctuation.special"],
     ["b", "string.escape"],
     ["?", "operator"],
@@ -189,7 +190,7 @@ test("awk: directive quotes translation marker and escapes keep their own captur
     [" "],
     ["_", "keyword.directive"],
     ['"', "punctuation.delimiter"],
-    ["a", "string"],
+    ["a\\x41", "string"],
     ['\\"', "string.escape"],
     ["b", "string"],
     ['"', "punctuation.delimiter"],

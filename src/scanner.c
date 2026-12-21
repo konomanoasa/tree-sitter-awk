@@ -11,7 +11,7 @@ enum FormPhase { FORM_NONE, FORM_MARKER, FORM_PAYLOAD, FORM_CLOSE, FORM_END };
 
 typedef struct {
   uint32_t left;
-  uint32_t first_fragment;
+  uint32_t introducer;
   bool open;
   bool started;
 } Escape;
@@ -62,19 +62,31 @@ typedef struct {
 typedef struct {
   int32_t value;
   uint32_t length;
-  uint32_t first_fragment;
+  uint32_t introducer;
   bool escaped;
   bool quoted;
   unsigned char paired_width;
   bool bare_replacement;
 } Character;
 
+enum { DECODE_FAILURE = -1, SOURCE_END = -2 };
+
+static int32_t take_scalar(TSLexer *lexer) {
+  int32_t first = lexer->lookahead;
+  lexer->advance(lexer, false);
+  if (first < 0xd800 || first > 0xdfff) return first;
+  int32_t low = lexer->lookahead;
+  if (first > 0xdbff || low < 0xdc00 || low > 0xdfff) return DECODE_FAILURE;
+  lexer->advance(lexer, false);
+  return 0x10000 + ((first - 0xd800) << 10) + (low - 0xdc00);
+}
+
 static int32_t peek(Reader *reader, unsigned index) {
   while (reader->size <= index) {
-    int32_t value =
-      reader->lexer->eof(reader->lexer) ? -1 : reader->lexer->lookahead;
+    int32_t value = reader->lexer->eof(reader->lexer)
+      ? SOURCE_END
+      : take_scalar(reader->lexer);
     reader->queue[reader->size++] = value;
-    if (value != -1) reader->lexer->advance(reader->lexer, false);
   }
   return reader->queue[index];
 }
@@ -84,7 +96,7 @@ static int32_t take(Reader *reader) {
   --reader->size;
   for (unsigned i = 0; i < reader->size; ++i)
     reader->queue[i] = reader->queue[i + 1];
-  if (result != -1) ++reader->offset;
+  if (result != SOURCE_END) ++reader->offset;
   return result;
 }
 
@@ -131,6 +143,10 @@ static bool name_part(int32_t value) {
   return name_start(value) || (value >= '0' && value <= '9');
 }
 
+static bool comment_part(int32_t value) {
+  return value != '\n' && (value > 0 || value == DECODE_FAILURE);
+}
+
 static bool emit(TSLexer *lexer, const bool *valid, enum Token token) {
   if (!valid[token]) return false;
   lexer->result_symbol = token;
@@ -143,7 +159,7 @@ static bool mark(TSLexer *lexer, const bool *valid, enum Token token) {
 }
 
 static void advance_by(TSLexer *lexer, uint32_t length) {
-  while (length--) lexer->advance(lexer, false);
+  while (length--) take_scalar(lexer);
 }
 
 static bool end_literal(
@@ -169,10 +185,8 @@ static void numeric_escape(
   unsigned limit = octal ? 3 : code == 'x' ? 2 : 8;
   unsigned count = octal;
   uint32_t value = octal ? (uint32_t)(code - '0') : 0;
-  uint32_t first_break = 0;
+  const uint32_t introducer = result->length - (octal ? 1u : 0u);
   while (count < limit) {
-    if (!first_break && continuation(reader))
-      first_break = reader->offset - start;
     skip_continuations(reader);
     int next = digit(peek(reader, 0), base);
     if (next < 0) break;
@@ -180,9 +194,9 @@ static void numeric_escape(
     value = value * base + (unsigned)next;
     ++count;
     result->length = reader->offset - start;
-    result->first_fragment = first_break;
   }
   if (!count) return;
+  result->introducer = introducer;
   if (code == 'u' && value > UINT8_MAX) {
     result->value = '?';
     result->quoted = true;
@@ -216,10 +230,10 @@ static Character decode(Reader *reader) {
 }
 
 static void
-open_escape(Scanner *scanner, uint32_t length, uint32_t first_fragment) {
+open_escape(Scanner *scanner, uint32_t length, uint32_t introducer) {
   scanner->escape = (Escape){
     .left = length,
-    .first_fragment = first_fragment,
+    .introducer = introducer,
     .open = true,
   };
 }
@@ -241,8 +255,8 @@ static bool host_bracket(const Regexp *regexp) {
 
 static bool escape_start(Scanner *scanner, TSLexer *lexer, const bool *valid) {
   Escape *escape = &scanner->escape;
-  bool split = escape->first_fragment != 0;
-  uint32_t length = split ? escape->first_fragment : escape->left;
+  bool split = escape->introducer != 0;
+  uint32_t length = split ? escape->introducer : escape->left;
   advance_by(lexer, length);
   advance_escape(scanner, length);
   host_escape(&scanner->regexp);
@@ -422,7 +436,7 @@ static bool namespace_name(Scanner *scanner, TSLexer *lexer) {
 
 static bool quoted_text(const TSLexer *lexer) {
   int32_t next = lexer->lookahead;
-  return !lexer->eof(lexer) && next && next != '\n' && next != '"';
+  return next && next != '\n' && next != '"';
 }
 
 static bool
@@ -445,7 +459,7 @@ directive_content(Scanner *scanner, TSLexer *lexer, const bool *valid) {
         return mark(lexer, valid, LINE_CONTINUATION);
       }
     }
-    if (!lexer->eof(lexer) && lexer->lookahead) lexer->advance(lexer, false);
+    if (lexer->lookahead) lexer->advance(lexer, false);
     lexer->mark_end(lexer);
     content = true;
   }
@@ -593,7 +607,7 @@ static void skip_layout(Reader *reader) {
     if (ascii_in(value, " \t\r\n")) {
       take(reader);
     } else if (value == '#') {
-      while ((value = peek(reader, 0)) > 0 && value != '\n') take(reader);
+      while (comment_part(peek(reader, 0))) take(reader);
     } else {
       return;
     }
@@ -932,7 +946,7 @@ static bool regex_unit(Regexp *regexp, TSLexer *lexer, const bool *valid) {
     if (regexp->host_escaped) host_escape(regexp);
     else host_character(regexp, lexer->lookahead);
     regexp->host_escaped = false;
-    lexer->advance(lexer, false);
+    take_scalar(lexer);
     ++length;
   }
   regexp->unit_left -= length;
@@ -975,7 +989,7 @@ static bool backslash(Scanner *scanner, TSLexer *lexer, const bool *valid) {
       return false;
     Character escape = decode(&reader);
     if (escape.value < 0) return false;
-    open_escape(scanner, escape.length, escape.first_fragment);
+    open_escape(scanner, escape.length, escape.introducer);
     return emit(lexer, valid, ESCAPE_PREPARE);
   }
   return in_regexp && !regexp->unit_left && regex_role(scanner, reader, valid);
@@ -1144,7 +1158,7 @@ recovery_regexp(Scanner *scanner, TSLexer *lexer, const bool *valid) {
       return mark(lexer, valid, LINE_CONTINUATION);
     }
     host_escape(regexp);
-    if (!lexer->eof(lexer) && lexer->lookahead) lexer->advance(lexer, false);
+    if (lexer->lookahead) lexer->advance(lexer, false);
   } else if (next == '/' && !host_bracket(regexp)) {
     lexer->advance(lexer, false);
     return end_literal(scanner, lexer, valid, REGEXP_END);
@@ -1153,7 +1167,6 @@ recovery_regexp(Scanner *scanner, TSLexer *lexer, const bool *valid) {
       host_character(regexp, lexer->lookahead);
       lexer->advance(lexer, false);
     } while (
-      !lexer->eof(lexer) &&
       lexer->lookahead &&
       !ascii_in(lexer->lookahead, "\\\n") &&
       !(lexer->lookahead == '/' && !host_bracket(regexp))
@@ -1165,6 +1178,13 @@ recovery_regexp(Scanner *scanner, TSLexer *lexer, const bool *valid) {
 
 static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid) {
   bool recovering = valid[ERROR_SENTINEL];
+  if (!recovering && (valid[COMMENT_TEXT] || valid[COMMENT_END])) {
+    if (!comment_part(lexer->lookahead)) return mark(lexer, valid, COMMENT_END);
+    do {
+      lexer->advance(lexer, false);
+    } while (comment_part(lexer->lookahead));
+    return mark(lexer, valid, COMMENT_TEXT);
+  }
   if (scanner->number && !recovering) return number_part(scanner, lexer, valid);
   scanner->number = 0;
   scanner->number_suffix_length = 0;
@@ -1186,6 +1206,10 @@ static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid) {
     lexer->mark_end(lexer);
     return open_regexp(scanner, lexer);
   }
+  if (scanner->escape.open && !scanner->escape.left) {
+    scanner->escape = (Escape){0};
+    return mark(lexer, valid, ESCAPE_END);
+  }
   if (scanner->literal != NONE && lexer->lookahead == '\n')
     return end_literal(scanner, lexer, valid, LITERAL_BREAK);
   if (!recovering && valid[FUNCTION_END]) {
@@ -1194,10 +1218,6 @@ static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid) {
       scanner->shadows && shadow_follows(scanner, lexer);
     if (!scanner->after_function) scanner->shadows = 0;
     return emit(lexer, valid, FUNCTION_END);
-  }
-  if (scanner->escape.open && !scanner->escape.left) {
-    scanner->escape = (Escape){0};
-    return mark(lexer, valid, ESCAPE_END);
   }
   if (!recovering && valid[ELSE_MARK]) {
     lexer->mark_end(lexer);
@@ -1319,7 +1339,7 @@ tree_sitter_awk_external_scanner_serialize(void *payload, char *buffer) {
     length = put(buffer, length, scanner->number_suffix_length);
   if (scanner->escape.open) {
     length = put(buffer, length, scanner->escape.left);
-    length = put(buffer, length, scanner->escape.first_fragment);
+    length = put(buffer, length, scanner->escape.introducer);
   }
   if (scanner->literal == REGEXP) {
     length = put(buffer, length, regexp->unit_left);
@@ -1353,7 +1373,7 @@ void tree_sitter_awk_external_scanner_deserialize(
     scanner->number_suffix_length = get(buffer, length, &position);
   if (scanner->escape.open) {
     scanner->escape.left = get(buffer, length, &position);
-    scanner->escape.first_fragment = get(buffer, length, &position);
+    scanner->escape.introducer = get(buffer, length, &position);
   }
   if (scanner->literal == REGEXP) {
     regexp->unit_left = get(buffer, length, &position);

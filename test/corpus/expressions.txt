@@ -789,7 +789,8 @@ Operator layout keeps newline and comment ownership
     pattern: (binary_expression
       left: (number
         integer: (number_digits))
-      (comment)
+      (comment
+        (comment_text))
       right: (number
         integer: (number_digits)))))
 

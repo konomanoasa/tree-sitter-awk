@@ -32,13 +32,17 @@ Numeric escapes create group delimiters
         (regex_branch
           (regex_group
             opening: (regex_delimiter
-              escape: (escape_sequence))
+              escape: (escape_sequence
+                introducer: (escape_introducer)
+                digits: (escape_digits)))
             body: (regular_expression
               (regex_branch
                 (regex_character
                   (regex_text))))
             closing: (regex_delimiter
-              escape: (escape_sequence))))))))
+              escape: (escape_sequence
+                introducer: (escape_introducer)
+                digits: (escape_digits)))))))))
 
 ==================
 Raw host delimiter state is separate from decoded bracket state
@@ -56,7 +60,9 @@ Raw host delimiter state is separate from decoded bracket state
             (regex_character
               (regex_text))
             closing: (regex_delimiter
-              escape: (escape_sequence)))
+              escape: (escape_sequence
+                introducer: (escape_introducer)
+                digits: (escape_digits))))
           (regex_character
             (regex_text)))))))
 
@@ -94,7 +100,9 @@ Numeric escape creates a quantifier
               (regex_text))
             quantifier: (regex_quantifier
               operator: (regex_operator
-                escape: (escape_sequence))))
+                escape: (escape_sequence
+                  introducer: (escape_introducer)
+                  digits: (escape_digits)))))
           (regex_character
             (regex_text)))))))
 
@@ -115,14 +123,24 @@ Numeric escapes construct an interval and its counts
             quantifier: (regex_quantifier
               interval: (regex_interval
                 opening: (regex_delimiter
-                  escape: (escape_sequence))
+                  escape: (escape_sequence
+                    introducer: (escape_introducer)
+                    digits: (escape_digits)))
                 minimum: (regex_count
-                  escape: (escape_sequence))
-                escape: (escape_sequence)
+                  escape: (escape_sequence
+                    introducer: (escape_introducer)
+                    digits: (escape_digits)))
+                escape: (escape_sequence
+                  introducer: (escape_introducer)
+                  digits: (escape_digits))
                 maximum: (regex_count
-                  escape: (escape_sequence))
+                  escape: (escape_sequence
+                    introducer: (escape_introducer)
+                    digits: (escape_digits)))
                 closing: (regex_delimiter
-                  escape: (escape_sequence))))))))))
+                  escape: (escape_sequence
+                    introducer: (escape_introducer)
+                    digits: (escape_digits)))))))))))
 
 ==================
 Repeated quantifiers retain their own non-greedy modifiers
@@ -202,10 +220,14 @@ Repetition applies only to the last byte escape
       pattern: (regular_expression
         (regex_branch
           (regex_character
-            escape: (escape_sequence))
+            escape: (escape_sequence
+              introducer: (escape_introducer)
+              digits: (escape_digits)))
           (regex_repetition
             operand: (regex_character
-              escape: (escape_sequence))
+              escape: (escape_sequence
+                introducer: (escape_introducer)
+                digits: (escape_digits)))
             quantifier: (regex_quantifier
               operator: (regex_operator))))))))
 
@@ -281,7 +303,9 @@ Escaped backslash and following source form a GNU character class
       pattern: (regular_expression
         (regex_branch
           (regex_character_class
-            escape: (escape_sequence)
+            escape: (escape_sequence
+              introducer: (escape_introducer)
+              digits: (escape_digits))
             (regex_text)))))))
 
 ==================
@@ -400,7 +424,9 @@ Character class closing marker may be a numeric escape
               name: (regex_class_name
                 (regex_text))
               closing: (regex_delimiter
-                escape: (escape_sequence)))
+                escape: (escape_sequence
+                  introducer: (escape_introducer)
+                  digits: (escape_digits))))
             closing: (regex_delimiter)))))))
 
 ==================
@@ -421,7 +447,9 @@ Collating form closing bracket may be a numeric escape
               element: (regex_collating_element
                 (regex_text))
               closing: (regex_delimiter
-                escape: (escape_sequence)))
+                escape: (escape_sequence
+                  introducer: (escape_introducer)
+                  digits: (escape_digits))))
             closing: (regex_delimiter)))))))
 
 ==================
@@ -443,7 +471,9 @@ Outer bracket after an equivalence class may be a numeric escape
                 (regex_text))
               closing: (regex_delimiter))
             closing: (regex_delimiter
-              escape: (escape_sequence))))))))
+              escape: (escape_sequence
+                introducer: (escape_introducer)
+                digits: (escape_digits)))))))))
 
 ==================
 Decoded closing bracket leaves the source bracket open
@@ -515,7 +545,9 @@ Collating forms read the backslash of an undecoded escape literally
             (regex_collating_symbol
               opening: (regex_delimiter)
               element: (regex_collating_element
-                escape: (escape_sequence))
+                escape: (escape_sequence
+                  introducer: (escape_introducer)
+                  digits: (escape_digits)))
               closing: (regex_delimiter))
             closing: (regex_delimiter)))))))
 
@@ -535,7 +567,9 @@ Equivalence classes accept single high bytes
             (regex_equivalence_class
               opening: (regex_delimiter)
               element: (regex_collating_element
-                escape: (escape_sequence))
+                escape: (escape_sequence
+                  introducer: (escape_introducer)
+                  digits: (escape_digits)))
               closing: (regex_delimiter))
             closing: (regex_delimiter)))))))
 
@@ -678,7 +712,9 @@ Escaped and numeric slashes remain bracket members
             (regex_character
               escape: (escape_sequence))
             (regex_character
-              escape: (escape_sequence))
+              escape: (escape_sequence
+                introducer: (escape_introducer)
+                digits: (escape_digits)))
             closing: (regex_delimiter)))))))
 
 ==================
@@ -715,11 +751,15 @@ Collating byte endpoints share Unicode escape values
               start: (regex_collating_symbol
                 opening: (regex_delimiter)
                 element: (regex_collating_element
-                  escape: (escape_sequence))
+                  escape: (escape_sequence
+                    introducer: (escape_introducer)
+                    digits: (escape_digits)))
                 closing: (regex_delimiter))
               operator: (regex_operator)
               end: (regex_character
-                escape: (escape_sequence)))
+                escape: (escape_sequence
+                  introducer: (escape_introducer)
+                  digits: (escape_digits))))
             closing: (regex_delimiter)))))))
 
 ==================
@@ -1051,7 +1091,9 @@ Decoded backslash quotes a raw bracket slash
           (regex_bracket_expression
             opening: (regex_delimiter)
             (regex_character
-              escape: (escape_sequence)
+              escape: (escape_sequence
+                introducer: (escape_introducer)
+                digits: (escape_digits))
               (regex_text))
             closing: (regex_delimiter)))))))
 
@@ -1068,7 +1110,9 @@ Escaped backslash quotes the backslash of a following regexp escape
       pattern: (regular_expression
         (regex_branch
           (regex_character
-            escape: (escape_sequence)
+            escape: (escape_sequence
+              introducer: (escape_introducer)
+              digits: (escape_digits))
             (regex_text))
           (regex_wildcard)))))
   (rule
@@ -1078,7 +1122,9 @@ Escaped backslash quotes the backslash of a following regexp escape
           (regex_character
             (regex_text))
           (regex_character
-            escape: (escape_sequence)
+            escape: (escape_sequence
+              introducer: (escape_introducer)
+              digits: (escape_digits))
             (regex_text))
           (regex_character
             (regex_text)))))))
@@ -1101,6 +1147,7 @@ b/
             quantifier: (regex_quantifier
               operator: (regex_operator
                 escape: (escape_sequence
+                  introducer: (escape_introducer)
                   fragment: (escape_fragment)
                   (line_continuation)
                   fragment: (escape_fragment))))))))))
@@ -1117,15 +1164,25 @@ Byte escapes remain separate characters in C locale
       pattern: (regular_expression
         (regex_branch
           (regex_character
-            escape: (escape_sequence))
+            escape: (escape_sequence
+              introducer: (escape_introducer)
+              digits: (escape_digits)))
           (regex_character
-            escape: (escape_sequence))
+            escape: (escape_sequence
+              introducer: (escape_introducer)
+              digits: (escape_digits)))
           (regex_character
-            escape: (escape_sequence))
+            escape: (escape_sequence
+              introducer: (escape_introducer)
+              digits: (escape_digits)))
           (regex_character
-            escape: (escape_sequence))
+            escape: (escape_sequence
+              introducer: (escape_introducer)
+              digits: (escape_digits)))
           (regex_character
-            escape: (escape_sequence))
+            escape: (escape_sequence
+              introducer: (escape_introducer)
+              digits: (escape_digits)))
           (regex_character
             (regex_text)))))))
 
@@ -1141,17 +1198,29 @@ Surrogate byte sequences remain independent escapes
       pattern: (regular_expression
         (regex_branch
           (regex_character
-            escape: (escape_sequence))
+            escape: (escape_sequence
+              introducer: (escape_introducer)
+              digits: (escape_digits)))
           (regex_character
-            escape: (escape_sequence))
+            escape: (escape_sequence
+              introducer: (escape_introducer)
+              digits: (escape_digits)))
           (regex_character
-            escape: (escape_sequence))
+            escape: (escape_sequence
+              introducer: (escape_introducer)
+              digits: (escape_digits)))
           (regex_character
-            escape: (escape_sequence))
+            escape: (escape_sequence
+              introducer: (escape_introducer)
+              digits: (escape_digits)))
           (regex_character
-            escape: (escape_sequence))
+            escape: (escape_sequence
+              introducer: (escape_introducer)
+              digits: (escape_digits)))
           (regex_character
-            escape: (escape_sequence)))))))
+            escape: (escape_sequence
+              introducer: (escape_introducer)
+              digits: (escape_digits))))))))
 
 ==================
 Byte escape sequences retain separate members around a range
@@ -1167,15 +1236,23 @@ Byte escape sequences retain separate members around a range
           (regex_bracket_expression
             opening: (regex_delimiter)
             (regex_character
-              escape: (escape_sequence))
+              escape: (escape_sequence
+                introducer: (escape_introducer)
+                digits: (escape_digits)))
             (regex_range
               start: (regex_character
-                escape: (escape_sequence))
+                escape: (escape_sequence
+                  introducer: (escape_introducer)
+                  digits: (escape_digits)))
               operator: (regex_operator)
               end: (regex_character
-                escape: (escape_sequence)))
+                escape: (escape_sequence
+                  introducer: (escape_introducer)
+                  digits: (escape_digits))))
             (regex_character
-              escape: (escape_sequence))
+              escape: (escape_sequence
+                introducer: (escape_introducer)
+                digits: (escape_digits)))
             closing: (regex_delimiter)))))))
 
 ==================
@@ -1191,7 +1268,9 @@ Escaped backslash pairs with the first backslash of a backslash pair
       pattern: (regular_expression
         (regex_branch
           (regex_character
-            escape: (escape_sequence)
+            escape: (escape_sequence
+              introducer: (escape_introducer)
+              digits: (escape_digits))
             (regex_text))
           (regex_character
             (regex_text)
@@ -1203,7 +1282,9 @@ Escaped backslash pairs with the first backslash of a backslash pair
           (regex_bracket_expression
             opening: (regex_delimiter)
             (regex_character
-              escape: (escape_sequence)
+              escape: (escape_sequence
+                introducer: (escape_introducer)
+                digits: (escape_digits))
               (regex_text))
             (regex_character
               (regex_text)
@@ -1224,11 +1305,17 @@ Unicode escapes above 255 are literal question marks
           (regex_character
             (regex_text))
           (regex_character
-            escape: (escape_sequence))
+            escape: (escape_sequence
+              introducer: (escape_introducer)
+              digits: (escape_digits)))
           (regex_character
-            escape: (escape_sequence))
+            escape: (escape_sequence
+              introducer: (escape_introducer)
+              digits: (escape_digits)))
           (regex_character
-            escape: (escape_sequence)))))))
+            escape: (escape_sequence
+              introducer: (escape_introducer)
+              digits: (escape_digits))))))))
 
 ==================
 Numeric backslash before a replaced Unicode escape leaves its question mark bare
@@ -1243,10 +1330,14 @@ Numeric backslash before a replaced Unicode escape leaves its question mark bare
         (regex_branch
           (regex_repetition
             operand: (regex_character
-              escape: (escape_sequence))
+              escape: (escape_sequence
+                introducer: (escape_introducer)
+                digits: (escape_digits)))
             quantifier: (regex_quantifier
               operator: (regex_operator
-                escape: (escape_sequence))))
+                escape: (escape_sequence
+                  introducer: (escape_introducer)
+                  digits: (escape_digits)))))
           (regex_bracket_expression
             opening: (regex_delimiter)
             (regex_range
@@ -1254,9 +1345,13 @@ Numeric backslash before a replaced Unicode escape leaves its question mark bare
                 (regex_text))
               operator: (regex_operator)
               end: (regex_character
-                escape: (escape_sequence)))
+                escape: (escape_sequence
+                  introducer: (escape_introducer)
+                  digits: (escape_digits))))
             (regex_character
-              escape: (escape_sequence))
+              escape: (escape_sequence
+                introducer: (escape_introducer)
+                digits: (escape_digits)))
             closing: (regex_delimiter)))))))
 
 ==================
@@ -1271,10 +1366,14 @@ Numeric backslash makes b a boundary and y a literal
       pattern: (regular_expression
         (regex_branch
           (regex_anchor
-            escape: (escape_sequence)
+            escape: (escape_sequence
+              introducer: (escape_introducer)
+              digits: (escape_digits))
             (regex_text))
           (regex_character
-            escape: (escape_sequence)
+            escape: (escape_sequence
+              introducer: (escape_introducer)
+              digits: (escape_digits))
             (regex_text)))))))
 
 ==================
@@ -1342,10 +1441,14 @@ Increasing byte endpoints form a range
             opening: (regex_delimiter)
             (regex_range
               start: (regex_character
-                escape: (escape_sequence))
+                escape: (escape_sequence
+                  introducer: (escape_introducer)
+                  digits: (escape_digits)))
               operator: (regex_operator)
               end: (regex_character
-                escape: (escape_sequence)))
+                escape: (escape_sequence
+                  introducer: (escape_introducer)
+                  digits: (escape_digits))))
             closing: (regex_delimiter)))))))
 
 ==================
@@ -1363,10 +1466,14 @@ Octal and hex escapes retain their range fields
             opening: (regex_delimiter)
             (regex_range
               start: (regex_character
-                escape: (escape_sequence))
+                escape: (escape_sequence
+                  introducer: (escape_introducer)
+                  digits: (escape_digits)))
               operator: (regex_operator)
               end: (regex_character
-                escape: (escape_sequence)))
+                escape: (escape_sequence
+                  introducer: (escape_introducer)
+                  digits: (escape_digits))))
             closing: (regex_delimiter)))))))
 
 ==================
@@ -1387,7 +1494,9 @@ ASCII can start a range ending in a high byte
                 (regex_text))
               operator: (regex_operator)
               end: (regex_character
-                escape: (escape_sequence)))
+                escape: (escape_sequence
+                  introducer: (escape_introducer)
+                  digits: (escape_digits))))
             closing: (regex_delimiter)))))))
 
 ==================
@@ -1405,11 +1514,17 @@ Quoted bytes keep both escapes in the start field
             opening: (regex_delimiter)
             (regex_range
               start: (regex_character
-                escape: (escape_sequence)
-                escape: (escape_sequence))
+                escape: (escape_sequence
+                  introducer: (escape_introducer)
+                  digits: (escape_digits))
+                escape: (escape_sequence
+                  introducer: (escape_introducer)
+                  digits: (escape_digits)))
               operator: (regex_operator)
               end: (regex_character
-                escape: (escape_sequence)))
+                escape: (escape_sequence
+                  introducer: (escape_introducer)
+                  digits: (escape_digits))))
             closing: (regex_delimiter)))))))
 
 ==================
@@ -1426,7 +1541,9 @@ Escaped y after a numeric backslash starts a range
           (regex_bracket_expression
             opening: (regex_delimiter)
             (regex_character
-              escape: (escape_sequence)
+              escape: (escape_sequence
+                introducer: (escape_introducer)
+                digits: (escape_digits))
               (regex_text))
             (regex_range
               start: (regex_character
@@ -1502,10 +1619,14 @@ Reversed hex and Unicode escapes retain their range fields
             opening: (regex_delimiter)
             (regex_range
               start: (regex_character
-                escape: (escape_sequence))
+                escape: (escape_sequence
+                  introducer: (escape_introducer)
+                  digits: (escape_digits)))
               operator: (regex_operator)
               end: (regex_character
-                escape: (escape_sequence)))
+                escape: (escape_sequence
+                  introducer: (escape_introducer)
+                  digits: (escape_digits))))
             closing: (regex_delimiter)))))))
 
 ==================

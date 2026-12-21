@@ -581,6 +581,22 @@
     }
   },
   {
+    "type": "comment",
+    "named": true,
+    "extra": true,
+    "fields": {},
+    "children": {
+      "multiple": false,
+      "required": false,
+      "types": [
+        {
+          "type": "comment_text",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
     "type": "concatenation_expression",
     "named": true,
     "fields": {
@@ -1252,12 +1268,32 @@
     "type": "escape_sequence",
     "named": true,
     "fields": {
+      "digits": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "escape_digits",
+            "named": true
+          }
+        ]
+      },
       "fragment": {
         "multiple": true,
         "required": false,
         "types": [
           {
             "type": "escape_fragment",
+            "named": true
+          }
+        ]
+      },
+      "introducer": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "escape_introducer",
             "named": true
           }
         ]
@@ -5093,6 +5129,10 @@
     "named": false
   },
   {
+    "type": "#",
+    "named": false
+  },
+  {
     "type": "$",
     "named": false
   },
@@ -5273,9 +5313,8 @@
     "named": false
   },
   {
-    "type": "comment",
-    "named": true,
-    "extra": true
+    "type": "comment_text",
+    "named": true
   },
   {
     "type": "continue",
@@ -5306,7 +5345,15 @@
     "named": false
   },
   {
+    "type": "escape_digits",
+    "named": true
+  },
+  {
     "type": "escape_fragment",
+    "named": true
+  },
+  {
+    "type": "escape_introducer",
     "named": true
   },
   {

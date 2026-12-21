@@ -656,3 +656,12 @@ for (const [prefix, suffix, owner, field] of [
     checkList(parser.parse(next), "fresh after edit");
   });
 }
+
+test("awk: an empty comment keeps the newline separate through edits", () => {
+  edited("#text\nBEGIN {}", "#\nBEGIN {}", [
+    { byte: 1, deleteBytes: 4, insert: "" },
+  ]);
+  edited("#\nBEGIN {}", "#text\nBEGIN {}", [
+    { byte: 1, deleteBytes: 0, insert: "text" },
+  ]);
+});

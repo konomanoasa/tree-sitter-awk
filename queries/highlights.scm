@@ -1,4 +1,8 @@
-(comment) @comment
+(comment
+  [
+    "#"
+    (comment_text)
+  ] @comment)
 
 (identifier) @variable
 
@@ -290,6 +294,8 @@
 
 [
   (escape_sequence
-    !fragment)
+    !introducer)
+  (escape_introducer)
+  (escape_digits)
   (escape_fragment)
 ] @string.escape

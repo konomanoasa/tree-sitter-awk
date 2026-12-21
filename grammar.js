@@ -92,6 +92,8 @@ const externalTokens = [
   "line_continuation",
   "operator_continuation",
   "literal_break",
+  "comment_text",
+  "comment_end",
   "end_of_input",
   ...regexRoles.map((role) => `rx_${role}`),
   "error_sentinel",
@@ -937,19 +939,29 @@ const definition = {
           alias($._split_escape, $.escape_sequence),
         ),
       ),
-    _split_escape: ($) =>
-      seq(
-        field("fragment", alias($._escape_start, $.escape_fragment)),
-        repeat(
-          choice(
-            $.line_continuation,
-            field("fragment", alias($._escape_fragment, $.escape_fragment)),
+    _split_escape: ($) => {
+      const fragment = field(
+        "fragment",
+        alias($._escape_fragment, $.escape_fragment),
+      );
+      return seq(
+        field("introducer", alias($._escape_start, $.escape_introducer)),
+        choice(
+          field("digits", alias($._escape_fragment, $.escape_digits)),
+          seq(
+            optional(fragment),
+            repeat1(seq(repeat1($.line_continuation), fragment)),
           ),
         ),
         $._escape_end,
+      );
+    },
+    comment: ($) =>
+      seq(
+        "#",
+        optional(alias($._comment_text, $.comment_text)),
+        $._comment_end,
       ),
-    // biome-ignore lint/suspicious/noControlCharactersInRegex: NUL must terminate comments.
-    comment: () => token(seq("#", /[^\n\x00]*/)),
     regexp: ($) =>
       seq(
         field("opening", alias($._regexp_start, "/")),

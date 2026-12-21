@@ -234,16 +234,24 @@ BEGIN {print "\1234\x414\u3042z\x\u\q\0\n"}
         (print_statement
           arguments: (output_arguments
             argument: (string
-              (escape_sequence)
+              (escape_sequence
+                introducer: (escape_introducer)
+                digits: (escape_digits))
+              (string_content)
+              (escape_sequence
+                introducer: (escape_introducer)
+                digits: (escape_digits))
+              (string_content)
+              (escape_sequence
+                introducer: (escape_introducer)
+                digits: (escape_digits))
               (string_content)
               (escape_sequence)
-              (string_content)
-              (escape_sequence)
-              (string_content)
               (escape_sequence)
               (escape_sequence)
-              (escape_sequence)
-              (escape_sequence)
+              (escape_sequence
+                introducer: (escape_introducer)
+                digits: (escape_digits))
               (escape_sequence))))))))
 
 ==================
@@ -260,8 +268,12 @@ BEGIN {print "\001\x01\q"}
         (print_statement
           arguments: (output_arguments
             argument: (string
-              (escape_sequence)
-              (escape_sequence)
+              (escape_sequence
+                introducer: (escape_introducer)
+                digits: (escape_digits))
+              (escape_sequence
+                introducer: (escape_introducer)
+                digits: (escape_digits))
               (escape_sequence))))))))
 
 ==================
@@ -284,6 +296,7 @@ b\1\
               (line_continuation)
               (string_content)
               (escape_sequence
+                introducer: (escape_introducer)
                 fragment: (escape_fragment)
                 (line_continuation)
                 fragment: (escape_fragment)))))))))
@@ -379,3 +392,38 @@ b"}
               (string_content)
               (line_continuation)
               (string_content))))))))
+
+==================
+Octal and hexadecimal string escapes retain their digits
+:cst
+==================
+"\101\x41"
+---
+
+0:0  - 0:10   program
+0:0  - 0:10     rule
+0:0  - 0:10       pattern: string
+0:0  - 0:1          "\""
+0:1  - 0:5          escape_sequence
+0:1  - 0:2            introducer: escape_introducer `\\`
+0:2  - 0:5            digits: escape_digits `101`
+0:5  - 0:9          escape_sequence
+0:5  - 0:7            introducer: escape_introducer `\\x`
+0:7  - 0:9            digits: escape_digits `41`
+0:9  - 0:10         "\""
+
+==================
+An include path keeps backslash and digits in its ordinary text
+:cst
+==================
+@include "a\x41"
+---
+
+0:0  - 0:16   program
+0:0  - 0:16     include_directive
+0:0  - 0:1        "@"
+0:1  - 0:8        "include"
+0:9  - 0:16       path: directive_string
+0:9  - 0:10         "\""
+0:10 - 0:15         directive_text `a\\x41`
+0:15 - 0:16         "\""

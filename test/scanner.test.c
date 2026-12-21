@@ -119,7 +119,7 @@ static void assert_resumed_tokens(
   Scanner scanner = {0};
   Input input = input_for(source, strlen(source));
   for (unsigned i = 0; i < count; ++i) {
-    bool valid[ERROR_SENTINEL + 1] = {0};
+    bool valid[TOKEN_COUNT] = {0};
     valid[tokens[i]] = true;
     assert_resumed_step(&scanner, &input, valid, tokens[i]);
   }
@@ -142,7 +142,7 @@ static void assert_recovery_steps(
   scanner.non_awk = true;
   Input input = input_for(source, strlen(source));
   for (unsigned i = 0; i < count; ++i) {
-    bool valid[ERROR_SENTINEL + 1] = {0};
+    bool valid[TOKEN_COUNT] = {0};
     for (unsigned token = 0; token <= ERROR_SENTINEL; ++token)
       valid[token] = steps[i].request == ERROR_SENTINEL ||
         steps[i].request == (enum Token)token;
@@ -256,7 +256,7 @@ static void recovery_retains_literal_boundaries_and_resumable_state(void) {
     {ERROR_SENTINEL, REGEXP_END, 4},
   };
   assert_recovery_steps((Scanner){0}, "@/}/", rejected_steps, 4);
-  bool valid[ERROR_SENTINEL + 1];
+  bool valid[TOKEN_COUNT];
   for (unsigned token = 0; token <= ERROR_SENTINEL; ++token)
     valid[token] = true;
   for (unsigned i = 0; i < 2; ++i) {
@@ -299,6 +299,7 @@ static void resumed_tokens_match_uninterrupted_scanning(void) {
     RX_PLUS,
     ESCAPE_PREPARE,
     ESCAPE_START,
+    ESCAPE_FRAGMENT,
     LINE_CONTINUATION,
     ESCAPE_FRAGMENT,
     ESCAPE_END,
@@ -376,7 +377,9 @@ static void resumed_tokens_match_uninterrupted_scanning(void) {
     REGEX_RAW,
     RX_CLASS_CLOSE,
     ESCAPE_PREPARE,
-    ESCAPE,
+    ESCAPE_START,
+    ESCAPE_FRAGMENT,
+    ESCAPE_END,
     RX_FORM_END,
     REGEX_RAW,
     RX_CHARACTER,
@@ -394,7 +397,9 @@ static void resumed_tokens_match_uninterrupted_scanning(void) {
     REGEXP_START,
     RX_CHARACTER,
     ESCAPE_PREPARE,
-    ESCAPE,
+    ESCAPE_START,
+    ESCAPE_FRAGMENT,
+    ESCAPE_END,
     REGEX_TEXT,
     RX_CHARACTER,
     REGEX_TEXT,
@@ -427,12 +432,16 @@ static void resumed_tokens_match_uninterrupted_scanning(void) {
     REGEX_RAW,
     RX_CHARACTER,
     ESCAPE_PREPARE,
-    ESCAPE,
+    ESCAPE_START,
+    ESCAPE_FRAGMENT,
+    ESCAPE_END,
     RX_RANGE,
     REGEX_RAW,
     RX_CHARACTER,
     ESCAPE_PREPARE,
-    ESCAPE,
+    ESCAPE_START,
+    ESCAPE_FRAGMENT,
+    ESCAPE_END,
     RX_BRACKET_CLOSE,
     REGEX_RAW,
     REGEXP_END
@@ -483,13 +492,17 @@ static void resumed_tokens_match_uninterrupted_scanning(void) {
     REGEX_RAW,
     RX_CHARACTER,
     ESCAPE_PREPARE,
-    ESCAPE,
+    ESCAPE_START,
+    ESCAPE_FRAGMENT,
+    ESCAPE_END,
     REGEX_TEXT,
     RX_CHARACTER,
     REGEX_RAW,
     RX_CHARACTER,
     ESCAPE_PREPARE,
-    ESCAPE,
+    ESCAPE_START,
+    ESCAPE_FRAGMENT,
+    ESCAPE_END,
     REGEX_TEXT,
     RX_CHARACTER,
     REGEX_RAW,
@@ -520,7 +533,7 @@ static void literal_break_preserves_name_context_without_consuming_lf(void) {
       scanner.escape = (Escape){.left = 3, .open = true, .started = true};
       scanner.regexp = (Regexp){.bracket = true, .group_depth = 2};
       Input input = input_for("\n", 1);
-      bool valid[ERROR_SENTINEL + 1] = {0};
+      bool valid[TOKEN_COUNT] = {0};
       char before[TREE_SITTER_SERIALIZATION_BUFFER_SIZE];
       char after[TREE_SITTER_SERIALIZATION_BUFFER_SIZE];
       unsigned length = save(&scanner, before);
@@ -566,10 +579,51 @@ static void literal_break_preserves_name_context_without_consuming_lf(void) {
   }
 }
 
+static void completed_numeric_escape_ends_before_literal_break(void) {
+  const enum Token string[] = {
+    STRING_START,
+    ESCAPE_PREPARE,
+    ESCAPE_START,
+    ESCAPE_FRAGMENT,
+    ESCAPE_END,
+    LITERAL_BREAK
+  };
+  const enum Token regexp[] = {
+    REGEXP_START,
+    RX_CHARACTER,
+    ESCAPE_PREPARE,
+    ESCAPE_START,
+    ESCAPE_FRAGMENT,
+    ESCAPE_END,
+    LITERAL_BREAK
+  };
+  const struct {
+    const char *source;
+    const enum Token *tokens;
+    unsigned count;
+  } cases[] = {
+    {"\"\\x41\n", string, sizeof(string) / sizeof(*string)},
+    {"\"\\101\n", string, sizeof(string) / sizeof(*string)},
+    {"/\\x41\n", regexp, sizeof(regexp) / sizeof(*regexp)},
+  };
+  for (unsigned i = 0; i < sizeof(cases) / sizeof(*cases); ++i) {
+    Scanner scanner = {0};
+    Input input = input_for(cases[i].source, strlen(cases[i].source));
+    for (unsigned j = 0; j < cases[i].count; ++j) {
+      bool valid[TOKEN_COUNT] = {0};
+      valid[cases[i].tokens[j]] = true;
+      valid[LITERAL_BREAK] = true;
+      assert_resumed_step(&scanner, &input, valid, cases[i].tokens[j]);
+    }
+    assert(input.position == input.length - 1);
+    assert(scanner.literal == NONE && !scanner.escape.open);
+  }
+}
+
 static void recovery_never_synthesizes_a_literal_closing_at_nul_or_eof(void) {
   const enum Literal literals[] = {STRING, DIRECTIVE, REGEXP};
   const char source[] = {'\0', 'x'};
-  bool valid[ERROR_SENTINEL + 1];
+  bool valid[TOKEN_COUNT];
   for (unsigned token = 0; token <= ERROR_SENTINEL; ++token)
     valid[token] = true;
   for (unsigned i = 0; i < sizeof(literals) / sizeof(*literals); ++i) {
@@ -598,7 +652,7 @@ static void failed_scan_preserves_saved_context(void) {
   unsigned length = save(&scanner, before);
   const char source[] = "function";
   Input input = input_for(source, sizeof(source) - 1);
-  bool valid[ERROR_SENTINEL + 1] = {0};
+  bool valid[TOKEN_COUNT] = {0};
   valid[IDENTIFIER] = true;
   assert(!tree_sitter_awk_external_scanner_scan(&scanner, &input.lexer, valid));
   assert(save(&scanner, after) == length);
@@ -620,7 +674,7 @@ static unsigned state_after(
   Scanner scanner = {0};
   Input input = input_for(source, strlen(source));
   for (unsigned i = 0; i < count; ++i) {
-    bool valid[ERROR_SENTINEL + 1] = {0};
+    bool valid[TOKEN_COUNT] = {0};
     valid[tokens[i]] = true;
     assert(
       tree_sitter_awk_external_scanner_scan(&scanner, &input.lexer, valid)
@@ -677,6 +731,7 @@ static void completed_constructs_leave_no_scanner_state(void) {
     STRING_START,
     ESCAPE_PREPARE,
     ESCAPE_START,
+    ESCAPE_FRAGMENT,
     LINE_CONTINUATION,
     ESCAPE_FRAGMENT,
     ESCAPE_END,
@@ -804,7 +859,7 @@ static void actual_nul_is_not_end_of_input(void) {
   const char source[] = {'\0', 'x'};
   Input input = input_for(source, sizeof(source));
   Scanner scanner = {0};
-  bool valid[ERROR_SENTINEL + 1] = {0};
+  bool valid[TOKEN_COUNT] = {0};
   valid[END_OF_INPUT] = true;
   assert(!tree_sitter_awk_external_scanner_scan(&scanner, &input.lexer, valid));
 }
@@ -827,17 +882,29 @@ static void failed_creation_payload_is_inert(void) {
   tree_sitter_awk_external_scanner_deserialize(NULL, NULL, 0);
   const char source[] = "x";
   Input input = input_for(source, sizeof(source) - 1);
-  bool valid[ERROR_SENTINEL + 1] = {0};
+  bool valid[TOKEN_COUNT] = {0};
   valid[IDENTIFIER] = true;
   assert(!tree_sitter_awk_external_scanner_scan(NULL, &input.lexer, valid));
   assert(input.position == 0);
   tree_sitter_awk_external_scanner_destroy(NULL);
 }
 
+static void comment_text_preserves_blanks_and_the_last_backslash(void) {
+  const enum Token tokens[] = {COMMENT_TEXT, COMMENT_END};
+  assert_resumed_tokens(" note\\", tokens, 2);
+  Scanner scanner = {0};
+  Input input = input_for("\n", 1);
+  const bool valid[TOKEN_COUNT] = {[COMMENT_END] = true};
+  assert_resumed_step(&scanner, &input, valid, COMMENT_END);
+  assert(input.position == 0);
+}
+
 int main(void) {
+  comment_text_preserves_blanks_and_the_last_backslash();
   resumed_tokens_match_uninterrupted_scanning();
   recovery_retains_literal_boundaries_and_resumable_state();
   literal_break_preserves_name_context_without_consuming_lf();
+  completed_numeric_escape_ends_before_literal_break();
   recovery_never_synthesizes_a_literal_closing_at_nul_or_eof();
   failed_scan_preserves_saved_context();
   completed_constructs_leave_no_scanner_state();

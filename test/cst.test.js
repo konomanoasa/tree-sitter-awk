@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import language from "@konomanoasa/tree-sitter-awk";
+import Parser from "tree-sitter";
 import { clean, parse, parseSummary } from "./support/parser.js";
 import { nestedCases, sourcePreservationCases } from "./support/workloads.js";
 
@@ -86,6 +88,34 @@ test("awk: actual NUL is rejected in source, comments, and literals while escape
   }
 });
 
+const withUndecodableByte = (before, after) =>
+  Buffer.concat([Buffer.from(before), Buffer.from([0xff]), Buffer.from(after)]);
+
+test("awk: undecodable comment text does not end the comment for else and post-function lookahead", () => {
+  clean(withUndecodableByte("BEGIN {if (x) y\n# ", "\nelse z}\n"));
+  clean(withUndecodableByte("function f(systime) {}\n# ", "\nsystime = 3\n"));
+});
+
+test("awk: UTF-16 lone surrogates are decode failures like undecodable UTF-8", () => {
+  const parser = new Parser();
+  parser.setLanguage(language);
+  for (const [before, after] of [
+    ["BEGIN {if (x) y\n# ", "\nelse z}\n"],
+    ['BEGIN {print "', '"}\n'],
+    ['BEGIN {print "\\', '"}\n'],
+    ["/a", "b/\n"],
+    ["/[", "]/\n"],
+  ]) {
+    const { status } = parse(withUndecodableByte(before, after));
+    for (const surrogate of ["\uD800", "\uDC00"])
+      assert.equal(
+        parser.parse(`${before}${surrogate}${after}`).rootNode.hasError,
+        status === 1,
+        JSON.stringify(`${before}${surrogate}${after}`),
+      );
+  }
+});
+
 test("awk: only the source-leading BOM is removed by the input layer", () => {
   assert.match(clean("\uFEFFBEGIN {}"), /0:3/);
   assert.equal(parse(" \uFEFFBEGIN {}").status, 1);
@@ -146,3 +176,15 @@ for (const { name, source, successful } of completionCases) {
     );
   });
 }
+
+test("UTF-16 buffer boundaries preserve one regex character", () => {
+  const parser = new Parser();
+  parser.setLanguage(language);
+  const source = "/a😀b/ { print }\n";
+  const index = source.indexOf("😀");
+  for (let bufferSize = 2; bufferSize <= index + 2; bufferSize++) {
+    const root = parser.parse(source, null, { bufferSize }).rootNode;
+    assert.equal(root.hasError, false, source);
+    assert.equal(root.descendantForIndex(index).text, "😀", source);
+  }
+});

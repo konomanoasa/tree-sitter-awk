@@ -65,7 +65,8 @@ awk::systime (3)
     parameters: (parameter_list
       (identifier))
     body: (block))
-  (comment)
+  (comment
+    (comment_text))
   (line_continuation)
   (rule
     pattern: (concatenation_expression
@@ -695,3 +696,26 @@ Directive shadowing ends with the function
 function f(include) {return @include(1)}
 BEGIN {@include(1)}
 ---
+
+==================
+Comment markers own only their actual body through EOF
+:cst
+==================
+#abc def
+---
+
+0:0 - 0:8   program
+0:0 - 0:8     comment
+0:0 - 0:1       "#"
+0:1 - 0:8       comment_text `abc def`
+
+==================
+An empty comment has only a marker
+:cst
+==================
+#
+---
+
+0:0 - 0:1   program
+0:0 - 0:1     comment
+0:0 - 0:1       "#"

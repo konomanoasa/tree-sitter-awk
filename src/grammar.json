@@ -7473,7 +7473,7 @@
       "members": [
         {
           "type": "FIELD",
-          "name": "fragment",
+          "name": "introducer",
           "content": {
             "type": "ALIAS",
             "content": {
@@ -7481,33 +7481,80 @@
               "name": "_escape_start"
             },
             "named": true,
-            "value": "escape_fragment"
+            "value": "escape_introducer"
           }
         },
         {
-          "type": "REPEAT",
-          "content": {
-            "type": "CHOICE",
-            "members": [
-              {
-                "type": "SYMBOL",
-                "name": "line_continuation"
-              },
-              {
-                "type": "FIELD",
-                "name": "fragment",
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "FIELD",
+              "name": "digits",
+              "content": {
+                "type": "ALIAS",
                 "content": {
-                  "type": "ALIAS",
-                  "content": {
-                    "type": "SYMBOL",
-                    "name": "_escape_fragment"
-                  },
-                  "named": true,
-                  "value": "escape_fragment"
-                }
+                  "type": "SYMBOL",
+                  "name": "_escape_fragment"
+                },
+                "named": true,
+                "value": "escape_digits"
               }
-            ]
-          }
+            },
+            {
+              "type": "SEQ",
+              "members": [
+                {
+                  "type": "CHOICE",
+                  "members": [
+                    {
+                      "type": "FIELD",
+                      "name": "fragment",
+                      "content": {
+                        "type": "ALIAS",
+                        "content": {
+                          "type": "SYMBOL",
+                          "name": "_escape_fragment"
+                        },
+                        "named": true,
+                        "value": "escape_fragment"
+                      }
+                    },
+                    {
+                      "type": "BLANK"
+                    }
+                  ]
+                },
+                {
+                  "type": "REPEAT1",
+                  "content": {
+                    "type": "SEQ",
+                    "members": [
+                      {
+                        "type": "REPEAT1",
+                        "content": {
+                          "type": "SYMBOL",
+                          "name": "line_continuation"
+                        }
+                      },
+                      {
+                        "type": "FIELD",
+                        "name": "fragment",
+                        "content": {
+                          "type": "ALIAS",
+                          "content": {
+                            "type": "SYMBOL",
+                            "name": "_escape_fragment"
+                          },
+                          "named": true,
+                          "value": "escape_fragment"
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
         },
         {
           "type": "SYMBOL",
@@ -7516,20 +7563,34 @@
       ]
     },
     "comment": {
-      "type": "TOKEN",
-      "content": {
-        "type": "SEQ",
-        "members": [
-          {
-            "type": "STRING",
-            "value": "#"
-          },
-          {
-            "type": "PATTERN",
-            "value": "[^\\n\\x00]*"
-          }
-        ]
-      }
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "STRING",
+          "value": "#"
+        },
+        {
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "ALIAS",
+              "content": {
+                "type": "SYMBOL",
+                "name": "_comment_text"
+              },
+              "named": true,
+              "value": "comment_text"
+            },
+            {
+              "type": "BLANK"
+            }
+          ]
+        },
+        {
+          "type": "SYMBOL",
+          "name": "_comment_end"
+        }
+      ]
     },
     "regexp": {
       "type": "SEQ",
@@ -9418,6 +9479,14 @@
     {
       "type": "SYMBOL",
       "name": "_literal_break"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "_comment_text"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "_comment_end"
     },
     {
       "type": "SYMBOL",
