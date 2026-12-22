@@ -202,10 +202,10 @@ static void recovery_retains_literal_boundaries_and_resumable_state(void) {
   };
   const RecoveryStep class_steps[] = {
     {RX_PAYLOAD, ERROR_SENTINEL, 0},
-    {ERROR_SENTINEL, ERROR_SENTINEL, 10},
-    {ERROR_SENTINEL, REGEXP_END, 11},
+    {ERROR_SENTINEL, ERROR_SENTINEL, 5},
+    {ERROR_SENTINEL, REGEXP_END, 6},
   };
-  assert_recovery_steps(class, "bogus:]/]b/", class_steps, 3);
+  assert_recovery_steps(class, ":]/]b/", class_steps, 3);
   const Scanner paired = {.literal = REGEXP, .regexp = {.host_escaped = true}};
   const RecoveryStep paired_steps[] = {
     {ERROR_SENTINEL, ERROR_SENTINEL, 1},

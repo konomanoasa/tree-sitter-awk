@@ -1,0 +1,10 @@
+prefix=@PREFIX@
+libdir=@LIBDIR@
+includedir=@INCLUDEDIR@
+
+Name: tree-sitter-awk
+Description: @DESCRIPTION@
+URL: @HOMEPAGE_URL@
+Version: @VERSION@
+Libs: -L${libdir} -ltree-sitter-awk
+Cflags: -I${includedir}

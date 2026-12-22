@@ -133,10 +133,12 @@ static bool rejected_control(int32_t value) {
     value == 0x7f;
 }
 
+static bool ascii_letter(int32_t value) {
+  return (value >= 'a' && value <= 'z') || (value >= 'A' && value <= 'Z');
+}
+
 static bool name_start(int32_t value) {
-  return (value >= 'a' && value <= 'z') ||
-    (value >= 'A' && value <= 'Z') ||
-    value == '_';
+  return ascii_letter(value) || value == '_';
 }
 
 static bool name_part(int32_t value) {
@@ -144,7 +146,7 @@ static bool name_part(int32_t value) {
 }
 
 static bool comment_part(int32_t value) {
-  return value != '\n' && (value > 0 || value == DECODE_FAILURE);
+  return value != '\n' && value > 0;
 }
 
 static bool emit(TSLexer *lexer, const bool *valid, enum Token token) {
@@ -459,7 +461,7 @@ directive_content(Scanner *scanner, TSLexer *lexer, const bool *valid) {
         return mark(lexer, valid, LINE_CONTINUATION);
       }
     }
-    if (lexer->lookahead) lexer->advance(lexer, false);
+    if (lexer->lookahead && take_scalar(lexer) < 0) return false;
     lexer->mark_end(lexer);
     content = true;
   }
@@ -716,7 +718,6 @@ static void host_character(Regexp *regexp, int32_t value) {
   if (regexp->host_pending && value == ':') {
     ++regexp->host_depth;
   } else if (value == ']' && !regexp->host_first) {
-    // Increments require two bytes and cannot overflow.
     if (regexp->host_depth > INT32_MIN) --regexp->host_depth;
   } else if (value == '^' && regexp->host_first && !regexp->host_negated) {
     regexp->host_negated = true;
@@ -729,34 +730,15 @@ static void host_character(Regexp *regexp, int32_t value) {
 
 static bool
 class_payload(Reader *reader, Character character, uint32_t *length) {
-  static const char *const names[] = {
-    "alnum",
-    "alpha",
-    "blank",
-    "cntrl",
-    "digit",
-    "graph",
-    "lower",
-    "print",
-    "punct",
-    "space",
-    "upper",
-    "xdigit"
-  };
-  char name[7] = {0};
-  unsigned size = 0;
-  for (Character next = character;;) {
-    if (next.value < 'a' || next.value > 'z' || size == sizeof(name) - 1)
-      return false;
-    name[size++] = (char)next.value;
+  if (!ascii_letter(character.value)) return false;
+  for (;;) {
     uint32_t start = reader->offset;
-    next = form_character(reader);
-    if (next.value == ':' && !next.quoted) break;
+    Character next = form_character(reader);
+    if (next.quoted) return false;
+    if (next.value == ':') return true;
+    if (!ascii_letter(next.value) && digit(next.value, 10) < 0) return false;
     *length = start + next.length;
   }
-  for (unsigned i = 0; i < sizeof(names) / sizeof(names[0]); ++i)
-    if (strcmp(name, names[i]) == 0) return true;
-  return false;
 }
 
 static enum Token form_role(unsigned char form, unsigned index) {
@@ -1120,8 +1102,9 @@ static bool quoted_token(Scanner *scanner, TSLexer *lexer, const bool *valid) {
   if (!string && !scanner->escape.open)
     return directive_content(scanner, lexer, valid);
   if (lexer->lookahead == '\\') return backslash(scanner, lexer, valid);
-  while (quoted_text(lexer) && lexer->lookahead != '\\')
-    lexer->advance(lexer, false);
+  while (quoted_text(lexer) && lexer->lookahead != '\\') {
+    if (take_scalar(lexer) < 0) return false;
+  }
   return mark(lexer, valid, STRING_CONTENT);
 }
 
@@ -1172,7 +1155,6 @@ recovery_regexp(Scanner *scanner, TSLexer *lexer, const bool *valid) {
       !(lexer->lookahead == '/' && !host_bracket(regexp))
     );
   }
-  // Recovery may probe before the error.
   return mark(lexer, valid, ERROR_SENTINEL);
 }
 
@@ -1181,7 +1163,7 @@ static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid) {
   if (!recovering && (valid[COMMENT_TEXT] || valid[COMMENT_END])) {
     if (!comment_part(lexer->lookahead)) return mark(lexer, valid, COMMENT_END);
     do {
-      lexer->advance(lexer, false);
+      if (take_scalar(lexer) < 0) return false;
     } while (comment_part(lexer->lookahead));
     return mark(lexer, valid, COMMENT_TEXT);
   }

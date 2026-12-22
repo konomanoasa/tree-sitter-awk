@@ -91,7 +91,6 @@ function writeSource(source) {
   return path;
 }
 
-// The CLI returns only the final CST.
 export function parse(source, edits = []) {
   const path = writeSource(source);
   const arguments_ = [

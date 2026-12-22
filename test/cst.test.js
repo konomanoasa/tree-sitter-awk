@@ -91,26 +91,24 @@ test("awk: actual NUL is rejected in source, comments, and literals while escape
 const withUndecodableByte = (before, after) =>
   Buffer.concat([Buffer.from(before), Buffer.from([0xff]), Buffer.from(after)]);
 
-test("awk: undecodable comment text does not end the comment for else and post-function lookahead", () => {
-  clean(withUndecodableByte("BEGIN {if (x) y\n# ", "\nelse z}\n"));
-  clean(withUndecodableByte("function f(systime) {}\n# ", "\nsystime = 3\n"));
-});
-
 test("awk: UTF-16 lone surrogates are decode failures like undecodable UTF-8", () => {
   const parser = new Parser();
   parser.setLanguage(language);
   for (const [before, after] of [
     ["BEGIN {if (x) y\n# ", "\nelse z}\n"],
+    ["function f(systime) {}\n# ", "\nsystime = 3\n"],
+    ['@include "a', 'b"\n'],
     ['BEGIN {print "', '"}\n'],
     ['BEGIN {print "\\', '"}\n'],
     ["/a", "b/\n"],
     ["/[", "]/\n"],
   ]) {
-    const { status } = parse(withUndecodableByte(before, after));
+    assert.equal(parse(withUndecodableByte(before, after)).status, 1);
+    clean(`${before}\uFFFD${after}`);
     for (const surrogate of ["\uD800", "\uDC00"])
       assert.equal(
         parser.parse(`${before}${surrogate}${after}`).rootNode.hasError,
-        status === 1,
+        true,
         JSON.stringify(`${before}${surrogate}${after}`),
       );
   }

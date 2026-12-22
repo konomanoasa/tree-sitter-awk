@@ -199,10 +199,10 @@ test("awk: rejected regexp units repair across literal boundaries and preserve n
       insert: "",
     },
     {
-      before: String.raw`a[[:bogus:]\/]b`,
+      before: String.raw`a[[::]\/]b`,
       after: String.raw`a[[:alpha:]\/]b`,
       byte: 4,
-      deleteBytes: 5,
+      deleteBytes: 0,
       insert: "alpha",
     },
   ]) {

@@ -892,7 +892,6 @@ const definition = {
       ($) => $._call_qualifier,
       ($) => alias($._qualified_identifier, $.identifier),
     ),
-    // Block keyword prefixes on scanner rejection.
     _word: () => /[A-Za-z_][A-Za-z0-9_]*/,
     number: ($) => {
       const point = alias($._number_point, $.decimal_point);

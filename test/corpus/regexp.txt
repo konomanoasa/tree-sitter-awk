@@ -911,10 +911,30 @@ Unicode replacement cannot form an equivalence payload
 ---
 
 ==================
-Unknown POSIX character class is rejected
-:error
+An unknown POSIX character class retains its name
 ==================
 /[[:unknown:]]/
+---
+
+(program
+  (rule
+    pattern: (regexp
+      pattern: (regular_expression
+        (regex_branch
+          (regex_bracket_expression
+            opening: (regex_delimiter)
+            (regex_posix_class
+              opening: (regex_delimiter)
+              name: (regex_class_name
+                (regex_text))
+              closing: (regex_delimiter))
+            closing: (regex_delimiter)))))))
+
+==================
+A POSIX character class requires a name
+:error
+==================
+/[[::]]/
 ---
 
 ==================

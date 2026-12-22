@@ -1,9 +1,10 @@
 # tree-sitter-awk
 
 [![CI](https://github.com/konomanoasa/tree-sitter-awk/actions/workflows/ci.yaml/badge.svg)](https://github.com/konomanoasa/tree-sitter-awk/actions/workflows/ci.yaml)
-[![crates.io](https://img.shields.io/crates/v/konomanoasa-tree-sitter-awk)](https://crates.io/crates/konomanoasa-tree-sitter-awk)
-[![npm](https://img.shields.io/npm/v/@konomanoasa/tree-sitter-awk)](https://www.npmjs.com/package/@konomanoasa/tree-sitter-awk)
-[![PyPI](https://img.shields.io/pypi/v/konomanoasa-tree-sitter-awk)](https://pypi.org/project/konomanoasa-tree-sitter-awk/)
+[![crates.io](https://img.shields.io/crates/v/konomanoasa-tree-sitter-awk?color=ea7233)](https://crates.io/crates/konomanoasa-tree-sitter-awk)
+[![Go](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fpkg.go.dev%2Fv1%2Fmodule%2Fgithub.com%2Fkonomanoasa%2Ftree-sitter-awk&query=%24.version&label=go&color=ea7233)](https://pkg.go.dev/github.com/konomanoasa/tree-sitter-awk/bindings/go)
+[![npm](https://img.shields.io/npm/v/@konomanoasa/tree-sitter-awk?color=ea7233)](https://www.npmjs.com/package/@konomanoasa/tree-sitter-awk)
+[![PyPI](https://img.shields.io/pypi/v/konomanoasa-tree-sitter-awk?color=ea7233)](https://pypi.org/project/konomanoasa-tree-sitter-awk/)
 
 [Tree-sitter](https://tree-sitter.github.io/tree-sitter/) grammar for
 GNU Awk 5.4.2.
