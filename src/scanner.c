@@ -7,6 +7,17 @@
 
 enum Literal { NONE, STRING, DIRECTIVE, REGEXP };
 
+enum HostPhase { HOST_PLAIN, HOST_FIRST, HOST_NEGATED, HOST_PENDING };
+
+enum BracketPhase {
+  BRACKET_NONE,
+  BRACKET_FIRST,
+  BRACKET_NEGATED,
+  BRACKET_PLAIN,
+  BRACKET_CLASS,
+  BRACKET_RANGE,
+};
+
 enum FormPhase { FORM_NONE, FORM_MARKER, FORM_PAYLOAD, FORM_CLOSE, FORM_END };
 
 typedef struct {
@@ -23,15 +34,9 @@ typedef struct {
   bool bare_replacement;
   bool host_escaped;
   int32_t host_depth;
-  bool host_first;
-  bool host_negated;
-  bool host_pending;
+  enum HostPhase host_phase;
   uint32_t group_depth;
-  bool bracket;
-  bool bracket_first;
-  bool bracket_negated;
-  bool after_class;
-  bool range_pending;
+  enum BracketPhase bracket;
   bool after_quantifier;
   bool interval;
   unsigned char form;
@@ -69,14 +74,14 @@ typedef struct {
   bool bare_replacement;
 } Character;
 
-enum { DECODE_FAILURE = -1, SOURCE_END = -2 };
+enum { NO_CHARACTER = -1 };
 
 static int32_t take_scalar(TSLexer *lexer) {
   int32_t first = lexer->lookahead;
   lexer->advance(lexer, false);
   if (first < 0xd800 || first > 0xdfff) return first;
   int32_t low = lexer->lookahead;
-  if (first > 0xdbff || low < 0xdc00 || low > 0xdfff) return DECODE_FAILURE;
+  if (first > 0xdbff || low < 0xdc00 || low > 0xdfff) return NO_CHARACTER;
   lexer->advance(lexer, false);
   return 0x10000 + ((first - 0xd800) << 10) + (low - 0xdc00);
 }
@@ -84,7 +89,7 @@ static int32_t take_scalar(TSLexer *lexer) {
 static int32_t peek(Reader *reader, unsigned index) {
   while (reader->size <= index) {
     int32_t value = reader->lexer->eof(reader->lexer)
-      ? SOURCE_END
+      ? NO_CHARACTER
       : take_scalar(reader->lexer);
     reader->queue[reader->size++] = value;
   }
@@ -96,7 +101,7 @@ static int32_t take(Reader *reader) {
   --reader->size;
   for (unsigned i = 0; i < reader->size; ++i)
     reader->queue[i] = reader->queue[i + 1];
-  if (result != SOURCE_END) ++reader->offset;
+  ++reader->offset;
   return result;
 }
 
@@ -124,7 +129,7 @@ static int digit(int32_t value, unsigned base) {
     : value >= 'a' && value <= 'f'          ? value - 'a' + 10
     : value >= 'A' && value <= 'F'          ? value - 'A' + 10
                                             : -1;
-  return result >= 0 && (unsigned)result < base ? result : -1;
+  return (unsigned)result < base ? result : -1;
 }
 
 static bool rejected_control(int32_t value) {
@@ -182,12 +187,12 @@ static void numeric_escape(
   int32_t code,
   uint32_t start
 ) {
-  bool octal = code >= '0' && code <= '7';
+  bool octal = digit(code, 8) >= 0;
   unsigned base = octal ? 8 : 16;
   unsigned limit = octal ? 3 : code == 'x' ? 2 : 8;
   unsigned count = octal;
   uint32_t value = octal ? (uint32_t)(code - '0') : 0;
-  const uint32_t introducer = result->length - (octal ? 1u : 0u);
+  const uint32_t introducer = result->length - octal;
   while (count < limit) {
     skip_continuations(reader);
     int next = digit(peek(reader, 0), base);
@@ -210,8 +215,7 @@ static void numeric_escape(
 static Character decode(Reader *reader) {
   static const char controls[] = "abfnrtv";
   uint32_t start = reader->offset;
-  Character result = {.value = take(reader)};
-  result.length = reader->offset - start;
+  Character result = {.value = take(reader), .length = 1};
   if (result.value != '\\') return result;
   result.escaped = true;
   bool cr = peek(reader, 0) == '\r';
@@ -220,7 +224,7 @@ static Character decode(Reader *reader) {
   result.value = code;
   result.length = reader->offset - start;
   if (code <= 0 || (cr && rejected_control(code))) {
-    result.value = -1;
+    result.value = NO_CHARACTER;
   } else if (ascii_in(code, "01234567xu")) {
     numeric_escape(reader, &result, code, start);
   } else if (ascii_in(code, controls)) {
@@ -245,14 +249,8 @@ static void advance_escape(Scanner *scanner, uint32_t length) {
   if (scanner->literal == REGEXP) scanner->regexp.unit_left -= length;
 }
 
-static void host_escape(Regexp *regexp) {
-  regexp->host_negated = false;
-  regexp->host_first = false;
-  regexp->host_pending = false;
-}
-
-static bool host_bracket(const Regexp *regexp) {
-  return regexp->host_depth > 0;
+static bool closing_slash(const Regexp *regexp, int32_t value) {
+  return value == '/' && regexp->host_depth <= 0;
 }
 
 static bool escape_start(Scanner *scanner, TSLexer *lexer, const bool *valid) {
@@ -261,24 +259,18 @@ static bool escape_start(Scanner *scanner, TSLexer *lexer, const bool *valid) {
   uint32_t length = split ? escape->introducer : escape->left;
   advance_by(lexer, length);
   advance_escape(scanner, length);
-  host_escape(&scanner->regexp);
-  escape->started = true;
-  if (!split) scanner->escape = (Escape){0};
+  scanner->regexp.host_phase = HOST_PLAIN;
+  if (split) escape->started = true;
+  else *escape = (Escape){0};
   return mark(lexer, valid, split ? ESCAPE_START : ESCAPE);
 }
 
 static bool
 escape_fragment(Scanner *scanner, TSLexer *lexer, const bool *valid) {
-  uint32_t length = 0;
-  while (
-    length < scanner->escape.left &&
-    lexer->lookahead != '\\' &&
-    !lexer->eof(lexer)
-  ) {
+  while (scanner->escape.left && lexer->lookahead != '\\') {
     lexer->advance(lexer, false);
-    ++length;
+    advance_escape(scanner, 1);
   }
-  advance_escape(scanner, length);
   return mark(lexer, valid, ESCAPE_FRAGMENT);
 }
 
@@ -291,17 +283,14 @@ typedef struct {
 } Name;
 
 static void append_name(Name *name, int32_t value) {
-  if (name->length < NAME_SIZE - 1) name->text[name->length] = (char)value;
-  ++name->length;
+  if (name->length < NAME_SIZE - 1) name->text[name->length++] = (char)value;
 }
 
 static Word word_kind(const Name *name) {
-  if (name->length < NAME_SIZE) {
-    for (unsigned i = 0; i < sizeof(WORDS) / sizeof(WORDS[0]); ++i) {
-      const char *text = WORDS[i].text;
-      if (text[0] == name->text[0] && strcmp(name->text, text) == 0)
-        return WORDS[i];
-    }
+  for (unsigned i = 0; i < sizeof(WORDS) / sizeof(WORDS[0]); ++i) {
+    const char *text = WORDS[i].text;
+    if (text[0] == name->text[0] && strcmp(name->text, text) == 0)
+      return WORDS[i];
   }
   return (Word){NULL, ORDINARY, 0};
 }
@@ -330,27 +319,27 @@ static enum Token name_token(
   bool qualified,
   bool qualified_awk
 ) {
-  enum WordKind kind = name.word.kind;
   enum Token identifier = qualified ? QUALIFIED_IDENTIFIER : IDENTIFIER;
-  if (
-    kind == STANDARD_KEYWORD ||
-    (qualified &&
-      qualified_awk &&
-      (kind == EXTENSION_KEYWORD || kind == DIRECTIVE_NAME))
-  )
-    return ERROR_SENTINEL;
-  if (kind == STANDARD_BUILTIN) {
-    if (qualified) return ERROR_SENTINEL;
-    return strcmp(name.text, "length") == 0 ? LENGTH : BUILTIN;
+  switch (name.word.kind) {
+    case STANDARD_KEYWORD:
+      return ERROR_SENTINEL;
+    case STANDARD_BUILTIN:
+      if (qualified) return ERROR_SENTINEL;
+      return strcmp(name.text, "length") == 0 ? LENGTH : BUILTIN;
+    case DIRECTIVE_NAME:
+      return qualified_awk ? ERROR_SENTINEL : identifier;
+    case EXTENSION_KEYWORD:
+      if (qualified_awk) return ERROR_SENTINEL;
+      if (qualified || shadowed(scanner, name.word)) return identifier;
+      return (enum Token)(KEYWORD_BEGINFILE + name.word.bit);
+    case EXTENSION_BUILTIN:
+      if (shadowed(scanner, name.word)) return identifier;
+      if (qualified) return qualified_awk ? QUALIFIED_BUILTIN : identifier;
+      return scanner->non_awk ? identifier : BUILTIN;
+    case ORDINARY:
+      break;
   }
-  if (kind == ORDINARY || kind == DIRECTIVE_NAME) return identifier;
-  if ((!qualified || qualified_awk) && shadowed(scanner, name.word))
-    return identifier;
-  if (kind == EXTENSION_KEYWORD)
-    return qualified ? identifier
-                     : (enum Token)(KEYWORD_BEGINFILE + name.word.bit);
-  if (qualified) return qualified_awk ? QUALIFIED_BUILTIN : identifier;
-  return scanner->non_awk ? identifier : BUILTIN;
+  return identifier;
 }
 
 static bool scan_qualifier(
@@ -371,18 +360,17 @@ static bool scan_qualifier(
 static bool scan_name(Scanner *scanner, TSLexer *lexer, const bool *valid) {
   Name name = read_name(lexer);
   lexer->mark_end(lexer);
-  bool qualified_awk = scanner->qualified_awk;
-  scanner->qualified_awk = false;
   bool call = lexer->lookahead == '(';
   bool qualified = valid[QUALIFIED_IDENTIFIER];
+  bool qualified_awk = qualified && scanner->qualified_awk;
+  scanner->qualified_awk = false;
   bool reserved =
     name.word.kind == STANDARD_KEYWORD || name.word.kind == STANDARD_BUILTIN;
   bool field_index = valid[STRING_START] && !valid[TRANSLATION_MARKER];
   if (
     !field_index &&
     !qualified &&
-    name.length == 1 &&
-    name.text[0] == '_' &&
+    strcmp(name.text, "_") == 0 &&
     lexer->lookahead == '"'
   )
     return emit(lexer, valid, TRANSLATION_MARKER);
@@ -398,11 +386,11 @@ static bool scan_name(Scanner *scanner, TSLexer *lexer, const bool *valid) {
     return emit(lexer, valid, PARAMETER);
   }
   if (name.word.kind == STANDARD_KEYWORD) {
-    if (strcmp(name.text, "function") != 0 && strcmp(name.text, "func") != 0)
-      return false;
+    bool function = strcmp(name.text, "function") == 0;
+    if (!function && strcmp(name.text, "func") != 0) return false;
     scanner->shadows = 0;
     scanner->after_function = false;
-    return emit(lexer, valid, name.text[4] ? FUNCTION_START : FUNC_START);
+    return emit(lexer, valid, function ? FUNCTION_START : FUNC_START);
   }
   enum Token token = name_token(scanner, name, qualified, qualified_awk);
   if (scanner->after_function) {
@@ -416,7 +404,7 @@ static bool scan_name(Scanner *scanner, TSLexer *lexer, const bool *valid) {
       token = INDIRECT_IDENTIFIER;
     } else token = CALL_IDENTIFIER;
   }
-  return token != ERROR_SENTINEL && emit(lexer, valid, token);
+  return emit(lexer, valid, token);
 }
 
 static bool namespace_name(Scanner *scanner, TSLexer *lexer) {
@@ -430,8 +418,7 @@ static bool namespace_name(Scanner *scanner, TSLexer *lexer) {
     append_name(&name, value);
     take(&reader);
   }
-  enum WordKind kind = word_kind(&name).kind;
-  if (!name.length || kind != ORDINARY) return false;
+  if (!name.length || word_kind(&name).kind != ORDINARY) return false;
   scanner->non_awk = !awk_namespace(&name);
   return true;
 }
@@ -480,15 +467,13 @@ enum NumberParts {
   HEX_NUMBER = 1u << 8,
 };
 
-static bool exponent(Reader *reader, bool *sign) {
-  *sign = ascii_in(peek(reader, 1), "+-");
-  if (digit(peek(reader, *sign ? 2 : 1), 10) < 0) return false;
+static unsigned exponent(Reader *reader) {
+  bool sign = ascii_in(peek(reader, 1), "+-");
+  if (digit(peek(reader, sign ? 2 : 1), 10) < 0) return 0;
   take(reader);
-  if (*sign) take(reader);
-  do {
-    take(reader);
-  } while (digit(peek(reader, 0), 10) >= 0);
-  return true;
+  if (sign) take(reader);
+  while (digit(peek(reader, 0), 10) >= 0) take(reader);
+  return HAS_MARKER | (sign ? HAS_SIGN : 0) | HAS_EXPONENT;
 }
 
 static unsigned number_shape(TSLexer *lexer, uint32_t *suffix_length) {
@@ -521,13 +506,9 @@ static unsigned number_shape(TSLexer *lexer, uint32_t *suffix_length) {
   if (!(shape & (HAS_INTEGER | HAS_FRACTION))) return 0;
   const char *markers = hex ? "pP" : "eE";
   bool seen_marker = ascii_in(peek(&reader, 0), markers);
-  bool sign = false;
   if (seen_marker) {
     octal = false;
-    if (exponent(&reader, &sign)) {
-      shape |= HAS_MARKER | HAS_EXPONENT;
-      if (sign) shape |= HAS_SIGN;
-    }
+    shape |= exponent(&reader);
   }
   bool point = shape & HAS_POINT;
   if (!suffix_start) suffix_start = reader.offset;
@@ -542,7 +523,7 @@ static unsigned number_shape(TSLexer *lexer, uint32_t *suffix_length) {
       take(&reader);
     } else if (ascii_in(ch, markers) && !seen_marker) {
       seen_marker = true;
-      if (!exponent(&reader, &sign)) break;
+      if (!exponent(&reader)) break;
     } else break;
   }
   if ((shape & HEX_NUMBER) && (shape & HAS_POINT) && !seen_marker) return 0;
@@ -631,12 +612,8 @@ static bool shadow_follows(const Scanner *scanner, TSLexer *lexer) {
     take(&reader);
     skip_layout(&reader);
   }
-  if (!name_start(peek(&reader, 0))) return false;
   Name name = {0};
-  while (name_part(peek(&reader, 0))) {
-    append_name(&name, take(&reader));
-    if (name.length == NAME_SIZE) return false;
-  }
+  while (name_part(peek(&reader, 0))) append_name(&name, take(&reader));
   if (peek(&reader, 0) == ':' && peek(&reader, 1) == ':')
     return awk_namespace(&name);
   Word word = word_kind(&name);
@@ -672,16 +649,15 @@ regex_character(Reader *reader, const Regexp *regexp, bool after_pair) {
   Character character = {.value = '\\', .length = 1, .escaped = true};
   if (after_pair && peek(reader, 0) == '\\') take(reader);
   else character = pattern_character(reader, start);
-  if ((character.quoted || after_pair) && character.value == 'y')
-    character.value = 'b';
+  if (character.quoted && character.value == 'y') character.value = 'b';
   if (character.value != '\\' || character.quoted) return character;
   character.quoted = true;
   skip_continuations(reader);
   character.paired_width = take_kept_backslash(reader);
   if (character.paired_width) {
     character.length = reader->offset - start;
-  } else if (peek(reader, 0) == '/' && !host_bracket(regexp)) {
-    character.value = -1;
+  } else if (closing_slash(regexp, peek(reader, 0))) {
+    character.value = NO_CHARACTER;
   } else {
     Character next = pattern_character(reader, start);
     if (next.quoted) {
@@ -708,24 +684,28 @@ static Character form_character(Reader *reader) {
 }
 
 static void host_character(Regexp *regexp, int32_t value) {
-  if (value == '[' && !regexp->host_depth) {
+  enum HostPhase phase = regexp->host_phase;
+  regexp->host_phase = HOST_PLAIN;
+  if (value == '[' && regexp->host_depth) {
+    regexp->host_phase = HOST_PENDING;
+  } else if (value == '[') {
+    regexp->host_phase = HOST_FIRST;
     regexp->host_depth = 1;
-    regexp->host_first = true;
-    regexp->host_negated = false;
-    regexp->host_pending = false;
-    return;
-  }
-  if (regexp->host_pending && value == ':') {
+  } else if (value == '^' && phase == HOST_FIRST) {
+    regexp->host_phase = HOST_NEGATED;
+  } else if (value == ':' && phase == HOST_PENDING) {
     ++regexp->host_depth;
-  } else if (value == ']' && !regexp->host_first) {
+  } else if (value == ']' && phase != HOST_FIRST && phase != HOST_NEGATED) {
     if (regexp->host_depth > INT32_MIN) --regexp->host_depth;
-  } else if (value == '^' && regexp->host_first && !regexp->host_negated) {
-    regexp->host_negated = true;
-    return;
   }
-  regexp->host_pending = value == '[';
-  regexp->host_first = false;
-  regexp->host_negated = false;
+}
+
+static void host_continuation(Regexp *regexp) {
+  if (regexp->host_phase == HOST_PENDING) regexp->host_phase = HOST_PLAIN;
+}
+
+static bool interval_digit(Character character) {
+  return !character.quoted && digit(character.value, 10) >= 0;
 }
 
 static bool
@@ -787,20 +767,21 @@ static enum Token interval_unit(
     regexp->interval = false;
     return RX_INTERVAL_CLOSE;
   }
-  if (value < '0' || value > '9') return ERROR_SENTINEL;
+  if (!interval_digit(character)) return ERROR_SENTINEL;
   for (;;) {
     uint32_t start = reader->offset;
     Character next = regex_character(reader, regexp, false);
-    if (next.value < '0' || next.value > '9' || next.quoted) break;
+    if (!interval_digit(next)) break;
     *length = start + next.length;
   }
   return RX_COUNT;
 }
 
 static enum Token bracket_unit(Regexp *regexp, Reader *reader, int32_t value) {
-  if (value == ']' && !regexp->bracket_first) return RX_BRACKET_CLOSE;
-  if (value == '^' && regexp->bracket_first && !regexp->bracket_negated)
-    return RX_NEGATION;
+  enum BracketPhase phase = regexp->bracket;
+  if (value == ']' && phase != BRACKET_FIRST && phase != BRACKET_NEGATED)
+    return RX_BRACKET_CLOSE;
+  if (value == '^' && phase == BRACKET_FIRST) return RX_NEGATION;
   if (value == '[') {
     Character next = regex_character(reader, regexp, false);
     if (next.quoted || !ascii_in(next.value, ":.=")) return RX_CHARACTER;
@@ -808,12 +789,7 @@ static enum Token bracket_unit(Regexp *regexp, Reader *reader, int32_t value) {
     regexp->form_phase = FORM_MARKER;
     return form_role(regexp->form, 0);
   }
-  if (
-    value == '-' &&
-    !regexp->bracket_first &&
-    !regexp->after_class &&
-    !regexp->range_pending
-  ) {
+  if (value == '-' && phase == BRACKET_PLAIN) {
     Character next = regex_character(reader, regexp, false);
     if (next.value != ']' || next.quoted) return RX_RANGE;
   }
@@ -842,13 +818,11 @@ static enum Token operator_unit(Regexp *regexp, Reader *reader, int32_t value) {
       return RX_PLUS;
     case '?':
       return regexp->after_quantifier ? RX_MODIFIER : RX_QUESTION;
-    case '{': {
-      Character next = regex_character(reader, regexp, false);
-      if (next.value < '0' || next.value > '9' || next.quoted)
+    case '{':
+      if (!interval_digit(regex_character(reader, regexp, false)))
         return RX_CHARACTER;
       regexp->interval = true;
       return RX_INTERVAL_OPEN;
-    }
     default:
       return RX_CHARACTER;
   }
@@ -875,20 +849,13 @@ static enum Token unit_role(
 static void enter_role(Regexp *regexp, enum Token role) {
   if (role == RX_GROUP_OPEN) ++regexp->group_depth;
   if (role == RX_GROUP_CLOSE) --regexp->group_depth;
-  regexp->range_pending = role == RX_RANGE;
-  regexp->after_class = role == RX_FORM_END && regexp->form == ':';
+  if (role == RX_BRACKET_OPEN) regexp->bracket = BRACKET_FIRST;
+  else if (role == RX_BRACKET_CLOSE) regexp->bracket = BRACKET_NONE;
+  else if (role == RX_NEGATION) regexp->bracket = BRACKET_NEGATED;
+  else if (role == RX_RANGE) regexp->bracket = BRACKET_RANGE;
+  else if (regexp->form == ':') regexp->bracket = BRACKET_CLASS;
+  else if (regexp->bracket) regexp->bracket = BRACKET_PLAIN;
   if (role == RX_FORM_END) regexp->form = 0;
-  if (role == RX_BRACKET_OPEN) {
-    regexp->bracket = true;
-    regexp->bracket_first = true;
-  } else if (role == RX_BRACKET_CLOSE) {
-    regexp->bracket = false;
-  } else if (role == RX_NEGATION) {
-    regexp->bracket_negated = true;
-  } else {
-    regexp->bracket_first = false;
-    regexp->bracket_negated = false;
-  }
   regexp->after_quantifier = role == RX_STAR ||
     role == RX_PLUS ||
     role == RX_QUESTION ||
@@ -906,7 +873,7 @@ static bool regex_role(Scanner *scanner, Reader reader, const bool *valid) {
   uint32_t length = character.length;
   Regexp next = *regexp;
   enum Token role = unit_role(&next, &reader, character, &length);
-  if (role != ERROR_SENTINEL && valid[role]) {
+  if (valid[role]) {
     enter_role(&next, role);
     *regexp = next;
   } else {
@@ -921,43 +888,35 @@ static bool regex_role(Scanner *scanner, Reader reader, const bool *valid) {
 }
 
 static bool regex_unit(Regexp *regexp, TSLexer *lexer, const bool *valid) {
-  uint32_t length = 0;
-  while (
-    length < regexp->unit_left && lexer->lookahead != '\\' && !lexer->eof(lexer)
-  ) {
-    if (regexp->host_escaped) host_escape(regexp);
-    else host_character(regexp, lexer->lookahead);
+  while (regexp->unit_left && lexer->lookahead != '\\') {
+    if (!regexp->host_escaped) host_character(regexp, lexer->lookahead);
     regexp->host_escaped = false;
     take_scalar(lexer);
-    ++length;
+    --regexp->unit_left;
   }
-  regexp->unit_left -= length;
   return mark(lexer, valid, regexp->unit_raw ? REGEX_RAW : REGEX_TEXT);
 }
 
 static bool backslash(Scanner *scanner, TSLexer *lexer, const bool *valid) {
   Regexp *regexp = &scanner->regexp;
-  bool in_regexp = scanner->literal == REGEXP;
   if (scanner->escape.open && !scanner->escape.started)
     return escape_start(scanner, lexer, valid);
   Reader reader = {.lexer = lexer};
   bool paired =
     regexp->paired_width && regexp->unit_left == regexp->paired_width;
-  if (in_regexp && (paired || regexp->host_escaped)) {
+  if (paired || regexp->host_escaped) {
     if (!regexp->unit_left) return regex_role(scanner, reader, valid);
     unsigned width = paired ? regexp->paired_width : 1;
     advance_by(lexer, width);
     regexp->unit_left -= width;
-    if (paired) regexp->paired_width = 0;
     regexp->host_escaped = paired;
-    host_escape(regexp);
     return mark(lexer, valid, REGEX_TEXT);
   }
   unsigned length = continuation(&reader);
   if (length) {
     if (scanner->escape.open) scanner->escape.left -= length;
-    if (in_regexp && regexp->unit_left) regexp->unit_left -= length;
-    regexp->host_pending = false;
+    if (regexp->unit_left) regexp->unit_left -= length;
+    host_continuation(regexp);
     return mark(
       lexer,
       valid,
@@ -966,23 +925,20 @@ static bool backslash(Scanner *scanner, TSLexer *lexer, const bool *valid) {
         : LINE_CONTINUATION
     );
   }
-  if (valid[ESCAPE_PREPARE] && (!in_regexp || regexp->unit_left)) {
-    if (scanner->literal == STRING && rejected_control(peek(&reader, 1)))
-      return false;
-    Character escape = decode(&reader);
-    if (escape.value < 0) return false;
-    open_escape(scanner, escape.length, escape.introducer);
-    return emit(lexer, valid, ESCAPE_PREPARE);
-  }
-  return in_regexp && !regexp->unit_left && regex_role(scanner, reader, valid);
+  if (scanner->literal == REGEXP && !regexp->unit_left)
+    return regex_role(scanner, reader, valid);
+  if (scanner->literal == STRING && rejected_control(peek(&reader, 1)))
+    return false;
+  Character escape = decode(&reader);
+  if (escape.value < 0) return false;
+  open_escape(scanner, escape.length, escape.introducer);
+  return emit(lexer, valid, ESCAPE_PREPARE);
 }
 
 static bool regexp_source(Scanner *scanner, TSLexer *lexer, const bool *valid) {
   Regexp *regexp = &scanner->regexp;
   if (regexp->unit_left) return regex_unit(regexp, lexer, valid);
-  if (
-    lexer->lookahead == '/' && !host_bracket(regexp) && !regexp->host_escaped
-  ) {
+  if (closing_slash(regexp, lexer->lookahead) && !regexp->host_escaped) {
     lexer->advance(lexer, false);
     return end_literal(scanner, lexer, valid, REGEXP_END);
   }
@@ -991,7 +947,6 @@ static bool regexp_source(Scanner *scanner, TSLexer *lexer, const bool *valid) {
 
 static bool open_regexp(Scanner *scanner, TSLexer *lexer) {
   scanner->literal = REGEXP;
-  scanner->regexp = (Regexp){0};
   lexer->result_symbol = REGEXP_START;
   return true;
 }
@@ -1037,10 +992,10 @@ static bool quote(Scanner *scanner, TSLexer *lexer, const bool *valid) {
 
 static bool layout_token(Scanner *scanner, TSLexer *lexer, const bool *valid) {
   int32_t next = lexer->lookahead;
-  if (valid[NUMBER_BOUNDARY] && (digit(next, 10) >= 0 || next == '.'))
-    return (scanner->number =
-               number_shape(lexer, &scanner->number_suffix_length)) &&
-      emit(lexer, valid, NUMBER_BOUNDARY);
+  if (valid[NUMBER_BOUNDARY] && (digit(next, 10) >= 0 || next == '.')) {
+    scanner->number = number_shape(lexer, &scanner->number_suffix_length);
+    return scanner->number && emit(lexer, valid, NUMBER_BOUNDARY);
+  }
   if (valid[AFTER_DIRECTIVE] && !ascii_in(next, "#\\")) {
     if (next == '"') return false;
     if (next == '_') {
@@ -1055,7 +1010,7 @@ static bool layout_token(Scanner *scanner, TSLexer *lexer, const bool *valid) {
       enum Token update = next == '+' ? VARIABLE_INCREMENT : VARIABLE_DECREMENT;
       lexer->advance(lexer, false);
       if (lexer->lookahead != next) return false;
-      if (!valid[update] && valid[FIELD_POSTFIX]) {
+      if (!valid[update]) {
         scanner->field_postfix = true;
         return emit(lexer, valid, FIELD_POSTFIX);
       }
@@ -1063,12 +1018,10 @@ static bool layout_token(Scanner *scanner, TSLexer *lexer, const bool *valid) {
       return mark(lexer, valid, update);
     }
     case ']':
-      if (!valid[SUBSCRIPT_LINK]) return false;
       lexer->advance(lexer, false);
       lexer->mark_end(lexer);
       return lexer->lookahead == '[' && emit(lexer, valid, SUBSCRIPT_LINK);
     case ':':
-      if (!valid[QUALIFIED_SEPARATOR]) return false;
       lexer->advance(lexer, false);
       if (lexer->lookahead != ':') return false;
       lexer->advance(lexer, false);
@@ -1126,10 +1079,7 @@ recovery_regexp(Scanner *scanner, TSLexer *lexer, const bool *valid) {
   int32_t next = lexer->lookahead;
   scanner->escape = (Escape){0};
   regexp->unit_left = 0;
-  regexp->paired_width = 0;
-  regexp->bare_replacement = false;
   if (regexp->host_escaped) {
-    host_escape(regexp);
     regexp->host_escaped = false;
     lexer->advance(lexer, false);
   } else if (next == '\\') {
@@ -1137,12 +1087,12 @@ recovery_regexp(Scanner *scanner, TSLexer *lexer, const bool *valid) {
     if (lexer->lookahead == '\r') lexer->advance(lexer, false);
     if (lexer->lookahead == '\n') {
       lexer->advance(lexer, false);
-      regexp->host_pending = false;
+      host_continuation(regexp);
       return mark(lexer, valid, LINE_CONTINUATION);
     }
-    host_escape(regexp);
+    regexp->host_phase = HOST_PLAIN;
     if (lexer->lookahead) lexer->advance(lexer, false);
-  } else if (next == '/' && !host_bracket(regexp)) {
+  } else if (closing_slash(regexp, next)) {
     lexer->advance(lexer, false);
     return end_literal(scanner, lexer, valid, REGEXP_END);
   } else {
@@ -1152,7 +1102,7 @@ recovery_regexp(Scanner *scanner, TSLexer *lexer, const bool *valid) {
     } while (
       lexer->lookahead &&
       !ascii_in(lexer->lookahead, "\\\n") &&
-      !(lexer->lookahead == '/' && !host_bracket(regexp))
+      !closing_slash(regexp, lexer->lookahead)
     );
   }
   return mark(lexer, valid, ERROR_SENTINEL);
@@ -1171,13 +1121,11 @@ static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid) {
   scanner->number = 0;
   scanner->number_suffix_length = 0;
   if (scanner->field_postfix) {
-    int32_t ch = lexer->lookahead;
-    if (!ascii_in(ch, "+-")) return false;
     scanner->field_postfix = false;
-    enum Token token = ch == '+' ? FIELD_INCREMENT : FIELD_DECREMENT;
+    enum Token token =
+      lexer->lookahead == '+' ? FIELD_INCREMENT : FIELD_DECREMENT;
     lexer->result_symbol = valid[token] ? token : ERROR_SENTINEL;
     lexer->advance(lexer, false);
-    if (lexer->lookahead != ch) return false;
     lexer->advance(lexer, false);
     lexer->mark_end(lexer);
     return true;
@@ -1235,7 +1183,7 @@ static bool scan(Scanner *scanner, TSLexer *lexer, const bool *valid) {
   }
 }
 
-enum { FLAG_COUNT = 20 };
+enum { FLAG_COUNT = 12 };
 
 typedef struct {
   bool *flag[FLAG_COUNT];
@@ -1254,14 +1202,6 @@ static Flags flags(Scanner *scanner) {
     &regexp->unit_raw,
     &regexp->bare_replacement,
     &regexp->host_escaped,
-    &regexp->host_first,
-    &regexp->host_negated,
-    &regexp->host_pending,
-    &regexp->bracket,
-    &regexp->bracket_first,
-    &regexp->bracket_negated,
-    &regexp->after_class,
-    &regexp->range_pending,
     &regexp->after_quantifier,
     &regexp->interval,
   }};
@@ -1327,7 +1267,9 @@ tree_sitter_awk_external_scanner_serialize(void *payload, char *buffer) {
     length = put(buffer, length, regexp->unit_left);
     if (regexp->unit_left) length = put(buffer, length, regexp->paired_width);
     length = put_signed(buffer, length, regexp->host_depth);
+    length = put(buffer, length, regexp->host_phase);
     length = put(buffer, length, regexp->group_depth);
+    length = put(buffer, length, regexp->bracket);
     length = put(buffer, length, regexp->form);
     length = put(buffer, length, regexp->form_phase);
   }
@@ -1343,7 +1285,6 @@ void tree_sitter_awk_external_scanner_deserialize(
   Scanner *scanner = payload;
   Regexp *regexp = &scanner->regexp;
   memset(scanner, 0, sizeof(*scanner));
-  if (!length) return;
   unsigned position = 0;
   uint32_t bits = get(buffer, length, &position);
   scanner->number = bits >> (FLAG_COUNT + 2);
@@ -1362,7 +1303,9 @@ void tree_sitter_awk_external_scanner_deserialize(
     if (regexp->unit_left)
       regexp->paired_width = (unsigned char)get(buffer, length, &position);
     regexp->host_depth = get_signed(buffer, length, &position);
+    regexp->host_phase = (enum HostPhase)get(buffer, length, &position);
     regexp->group_depth = get(buffer, length, &position);
+    regexp->bracket = (enum BracketPhase)get(buffer, length, &position);
     regexp->form = (unsigned char)get(buffer, length, &position);
     regexp->form_phase = (enum FormPhase)get(buffer, length, &position);
   }

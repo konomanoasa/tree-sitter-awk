@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import language from "@konomanoasa/tree-sitter-awk";
 import Parser from "tree-sitter";
+import nodeTypes from "../src/node-types.json" with { type: "json" };
 import { clean, parse, parseSummary } from "./support/parser.js";
 import { nestedCases, sourcePreservationCases } from "./support/workloads.js";
 
@@ -44,6 +45,45 @@ test("awk: normal public nodes have source ranges and remain within their parent
         assert.ok(start >= stack.at(-1).start && end <= stack.at(-1).end, line);
       }
       stack.push({ start, end, indent: indent });
+    }
+  }
+});
+
+test("awk: field lookups return the first direct child with the field and ignore the fields of a child", () => {
+  const parser = new Parser();
+  parser.setLanguage(language);
+  const fields = new Set(
+    nodeTypes.flatMap(({ fields = {} }) => Object.keys(fields)),
+  );
+  for (const source of [
+    "x",
+    "$x++",
+    "a[1][2]",
+    "lib::f(1)",
+    "@lib::f(1)",
+    "function lib::f(x) {}",
+    '@include ""\n@nsinclude ""\n@load ""\n',
+    '@namespace "lib"\n',
+    "BEGIN {switch (x) {case -1: y}}",
+    String.raw`/\x28a\x29|b\x2b/`,
+    String.raw`/a\x7b1\x2c2\x7d/`,
+    String.raw`/[a\x2db\x5d]/`,
+    String.raw`/[[\x3aalpha:][.a.\x5d[\x3da=]]/`,
+  ]) {
+    const nodes = [parser.parse(source).rootNode];
+    assert.equal(nodes[0].hasError, false, source);
+    for (const node of nodes) {
+      nodes.push(...node.children);
+      for (const field of fields) {
+        const direct = node.children.find(
+          (_, index) => node.fieldNameForChild(index) === field,
+        );
+        assert.equal(
+          node.childForFieldName(field)?.id,
+          direct?.id,
+          `${node.type}.${field} in ${JSON.stringify(source)}`,
+        );
+      }
     }
   }
 });
