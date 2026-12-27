@@ -115,7 +115,7 @@ test("awk: highlight uses lexical namespace and parameter classifications", () =
   ]);
 });
 
-test("awk: continuations in split escapes and composite regexp literals keep their own capture", () => {
+test("awk: continuations in split escapes, counts, class names and composite regexp literals keep their own capture", () => {
   check([
     ["/", "punctuation.delimiter"],
     ["a", "string.regexp"],
@@ -124,6 +124,22 @@ test("awk: continuations in split escapes and composite regexp literals keep the
     ["\\\n", "punctuation.special"],
     ["b", "string.escape"],
     ["?", "operator"],
+    ["/", "punctuation.delimiter"],
+  ]);
+  check([
+    ["/", "punctuation.delimiter"],
+    ["a", "string.regexp"],
+    ["{", "punctuation.bracket"],
+    ["1", "number"],
+    ["\\\n", "punctuation.special"],
+    ["2", "number"],
+    ["}[[", "punctuation.bracket"],
+    [":", "punctuation.delimiter"],
+    ["al", "character.special"],
+    ["\\\n", "punctuation.special"],
+    ["pha", "character.special"],
+    [":", "punctuation.delimiter"],
+    ["]]", "punctuation.bracket"],
     ["/", "punctuation.delimiter"],
   ]);
   check([

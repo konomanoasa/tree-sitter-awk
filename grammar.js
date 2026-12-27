@@ -121,7 +121,7 @@ const emptyPath = ($) =>
 const quoted = ($, start, content, end) =>
   seq(
     field("opening", alias(start, '"')),
-    repeat(choice(content, $._escape_sequence, $.line_continuation)),
+    repeat(choice(content, $._escape_sequence)),
     field("closing", alias(end, '"')),
   );
 
@@ -563,12 +563,7 @@ const regexUnit = (role, text) => ($) =>
   seq(
     $[`_rx_${role}`],
     repeat1(
-      choice(
-        alias($._regex_raw, text($)),
-        alias($._regex_text, text($)),
-        field("escape", $._escape_sequence),
-        $.line_continuation,
-      ),
+      choice(alias($._regex_run, text($)), field("escape", $._escape_sequence)),
     ),
   );
 const regexDelimiters = {
@@ -934,23 +929,13 @@ const definition = {
           alias($._split_escape, $.escape_sequence),
         ),
       ),
-    _split_escape: ($) => {
-      const fragment = field(
-        "fragment",
-        alias($._escape_fragment, $.escape_fragment),
-      );
-      return seq(
+    _split_escape: ($) =>
+      seq(
         field("introducer", alias($._escape_start, $.escape_introducer)),
-        choice(
-          field("digits", alias($._escape_fragment, $.escape_digits)),
-          seq(
-            optional(fragment),
-            repeat1(seq(repeat1($.line_continuation), fragment)),
-          ),
-        ),
+        field("digits", $.escape_digits),
         $._escape_end,
-      );
-    },
+      ),
+    escape_digits: ($) => repeat1($._escape_fragment),
     comment: ($) =>
       seq(
         "#",
@@ -989,9 +974,9 @@ const definition = {
         choice(
           field("escape", $._escape_sequence),
           alias($._regex_text, $.regex_text),
-          $.line_continuation,
         ),
       ),
+    _regex_run: ($) => prec.right(repeat1(choice($._regex_raw, $._regex_text))),
     regex_wildcard: regexToken("wildcard", () => "."),
     regex_anchor: ($) =>
       choice(

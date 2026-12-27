@@ -1150,7 +1150,7 @@ Escaped backslash quotes the backslash of a following regexp escape
             (regex_text)))))))
 
 ==================
-Numeric escape retains fragments and line continuation
+Line continuation stays inside the digits it splits
 ==================
 /a\x2\
 b/
@@ -1168,9 +1168,49 @@ b/
               operator: (regex_operator
                 escape: (escape_sequence
                   introducer: (escape_introducer)
-                  fragment: (escape_fragment)
-                  (line_continuation)
-                  fragment: (escape_fragment))))))))))
+                  digits: (escape_digits
+                    (line_continuation)))))))))))
+
+==================
+Line continuations stay inside the count and class name they split
+==================
+/a{\
+1\
+2\
+}[[:\
+al\
+pha\
+:]]/
+---
+
+(program
+  (rule
+    pattern: (regexp
+      pattern: (regular_expression
+        (regex_branch
+          (regex_repetition
+            operand: (regex_character
+              (regex_text))
+            quantifier: (regex_quantifier
+              interval: (regex_interval
+                opening: (regex_delimiter)
+                (line_continuation)
+                count: (regex_count
+                  (regex_digits
+                    (line_continuation)))
+                (line_continuation)
+                closing: (regex_delimiter))))
+          (regex_bracket_expression
+            opening: (regex_delimiter)
+            (regex_posix_class
+              opening: (regex_delimiter)
+              (line_continuation)
+              name: (regex_class_name
+                (regex_text
+                  (line_continuation)))
+              (line_continuation)
+              closing: (regex_delimiter))
+            closing: (regex_delimiter)))))))
 
 ==================
 Byte escapes remain separate characters in C locale

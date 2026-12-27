@@ -1085,10 +1085,6 @@
         {
           "type": "escape_sequence",
           "named": true
-        },
-        {
-          "type": "line_continuation",
-          "named": true
         }
       ]
     }
@@ -1265,6 +1261,11 @@
     "fields": {}
   },
   {
+    "type": "escape_digits",
+    "named": true,
+    "fields": {}
+  },
+  {
     "type": "escape_sequence",
     "named": true,
     "fields": {
@@ -1274,16 +1275,6 @@
         "types": [
           {
             "type": "escape_digits",
-            "named": true
-          }
-        ]
-      },
-      "fragment": {
-        "multiple": true,
-        "required": false,
-        "types": [
-          {
-            "type": "escape_fragment",
             "named": true
           }
         ]
@@ -1298,16 +1289,6 @@
           }
         ]
       }
-    },
-    "children": {
-      "multiple": true,
-      "required": false,
-      "types": [
-        {
-          "type": "line_continuation",
-          "named": true
-        }
-      ]
     }
   },
   {
@@ -3439,10 +3420,6 @@
       "required": false,
       "types": [
         {
-          "type": "line_continuation",
-          "named": true
-        },
-        {
           "type": "regex_text",
           "named": true
         }
@@ -3488,10 +3465,6 @@
       "multiple": true,
       "required": true,
       "types": [
-        {
-          "type": "line_continuation",
-          "named": true
-        },
         {
           "type": "regex_character",
           "named": true
@@ -3578,10 +3551,6 @@
       "required": false,
       "types": [
         {
-          "type": "line_continuation",
-          "named": true
-        },
-        {
           "type": "regex_text",
           "named": true
         }
@@ -3607,10 +3576,6 @@
       "multiple": true,
       "required": false,
       "types": [
-        {
-          "type": "line_continuation",
-          "named": true
-        },
         {
           "type": "regex_text",
           "named": true
@@ -3638,10 +3603,6 @@
       "required": false,
       "types": [
         {
-          "type": "line_continuation",
-          "named": true
-        },
-        {
           "type": "regex_text",
           "named": true
         }
@@ -3667,10 +3628,6 @@
       "multiple": true,
       "required": false,
       "types": [
-        {
-          "type": "line_continuation",
-          "named": true
-        },
         {
           "type": "regex_text",
           "named": true
@@ -3734,10 +3691,6 @@
       "required": false,
       "types": [
         {
-          "type": "line_continuation",
-          "named": true
-        },
-        {
           "type": "regex_digits",
           "named": true
         }
@@ -3764,15 +3717,16 @@
       "required": false,
       "types": [
         {
-          "type": "line_continuation",
-          "named": true
-        },
-        {
           "type": "regex_text",
           "named": true
         }
       ]
     }
+  },
+  {
+    "type": "regex_digits",
+    "named": true,
+    "fields": {}
   },
   {
     "type": "regex_equivalence_class",
@@ -3916,10 +3870,6 @@
       "required": false,
       "types": [
         {
-          "type": "line_continuation",
-          "named": true
-        },
-        {
           "type": "regex_text",
           "named": true
         }
@@ -3945,10 +3895,6 @@
       "multiple": true,
       "required": false,
       "types": [
-        {
-          "type": "line_continuation",
-          "named": true
-        },
         {
           "type": "regex_text",
           "named": true
@@ -4142,15 +4088,16 @@
       "required": false,
       "types": [
         {
-          "type": "line_continuation",
-          "named": true
-        },
-        {
           "type": "regex_text",
           "named": true
         }
       ]
     }
+  },
+  {
+    "type": "regex_text",
+    "named": true,
+    "fields": {}
   },
   {
     "type": "regex_wildcard",
@@ -4171,10 +4118,6 @@
       "multiple": true,
       "required": false,
       "types": [
-        {
-          "type": "line_continuation",
-          "named": true
-        },
         {
           "type": "regex_text",
           "named": true
@@ -4554,10 +4497,6 @@
       "types": [
         {
           "type": "escape_sequence",
-          "named": true
-        },
-        {
-          "type": "line_continuation",
           "named": true
         },
         {
@@ -5345,14 +5284,6 @@
     "named": false
   },
   {
-    "type": "escape_digits",
-    "named": true
-  },
-  {
-    "type": "escape_fragment",
-    "named": true
-  },
-  {
     "type": "escape_introducer",
     "named": true
   },
@@ -5440,14 +5371,6 @@
   {
     "type": "printf",
     "named": false
-  },
-  {
-    "type": "regex_digits",
-    "named": true
-  },
-  {
-    "type": "regex_text",
-    "named": true
   },
   {
     "type": "return",

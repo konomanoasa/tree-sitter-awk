@@ -749,10 +749,6 @@
                   {
                     "type": "SYMBOL",
                     "name": "_escape_sequence"
-                  },
-                  {
-                    "type": "SYMBOL",
-                    "name": "line_continuation"
                   }
                 ]
               }
@@ -827,10 +823,6 @@
                   {
                     "type": "SYMBOL",
                     "name": "_escape_sequence"
-                  },
-                  {
-                    "type": "SYMBOL",
-                    "name": "line_continuation"
                   }
                 ]
               }
@@ -948,10 +940,6 @@
                   {
                     "type": "SYMBOL",
                     "name": "_escape_sequence"
-                  },
-                  {
-                    "type": "SYMBOL",
-                    "name": "line_continuation"
                   }
                 ]
               }
@@ -7367,10 +7355,6 @@
               {
                 "type": "SYMBOL",
                 "name": "_escape_sequence"
-              },
-              {
-                "type": "SYMBOL",
-                "name": "line_continuation"
               }
             ]
           }
@@ -7457,82 +7441,25 @@
           }
         },
         {
-          "type": "CHOICE",
-          "members": [
-            {
-              "type": "FIELD",
-              "name": "digits",
-              "content": {
-                "type": "ALIAS",
-                "content": {
-                  "type": "SYMBOL",
-                  "name": "_escape_fragment"
-                },
-                "named": true,
-                "value": "escape_digits"
-              }
-            },
-            {
-              "type": "SEQ",
-              "members": [
-                {
-                  "type": "CHOICE",
-                  "members": [
-                    {
-                      "type": "FIELD",
-                      "name": "fragment",
-                      "content": {
-                        "type": "ALIAS",
-                        "content": {
-                          "type": "SYMBOL",
-                          "name": "_escape_fragment"
-                        },
-                        "named": true,
-                        "value": "escape_fragment"
-                      }
-                    },
-                    {
-                      "type": "BLANK"
-                    }
-                  ]
-                },
-                {
-                  "type": "REPEAT1",
-                  "content": {
-                    "type": "SEQ",
-                    "members": [
-                      {
-                        "type": "REPEAT1",
-                        "content": {
-                          "type": "SYMBOL",
-                          "name": "line_continuation"
-                        }
-                      },
-                      {
-                        "type": "FIELD",
-                        "name": "fragment",
-                        "content": {
-                          "type": "ALIAS",
-                          "content": {
-                            "type": "SYMBOL",
-                            "name": "_escape_fragment"
-                          },
-                          "named": true,
-                          "value": "escape_fragment"
-                        }
-                      }
-                    ]
-                  }
-                }
-              ]
-            }
-          ]
+          "type": "FIELD",
+          "name": "digits",
+          "content": {
+            "type": "SYMBOL",
+            "name": "escape_digits"
+          }
         },
         {
           "type": "SYMBOL",
           "name": "_escape_end"
         }
       ]
+    },
+    "escape_digits": {
+      "type": "REPEAT1",
+      "content": {
+        "type": "SYMBOL",
+        "name": "_escape_fragment"
+      }
     },
     "comment": {
       "type": "SEQ",
@@ -7759,12 +7686,28 @@
             },
             "named": true,
             "value": "regex_text"
-          },
-          {
-            "type": "SYMBOL",
-            "name": "line_continuation"
           }
         ]
+      }
+    },
+    "_regex_run": {
+      "type": "PREC_RIGHT",
+      "value": 0,
+      "content": {
+        "type": "REPEAT1",
+        "content": {
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "SYMBOL",
+              "name": "_regex_raw"
+            },
+            {
+              "type": "SYMBOL",
+              "name": "_regex_text"
+            }
+          ]
+        }
       }
     },
     "regex_wildcard": {
@@ -8194,16 +8137,7 @@
                 "type": "ALIAS",
                 "content": {
                   "type": "SYMBOL",
-                  "name": "_regex_raw"
-                },
-                "named": true,
-                "value": "regex_digits"
-              },
-              {
-                "type": "ALIAS",
-                "content": {
-                  "type": "SYMBOL",
-                  "name": "_regex_text"
+                  "name": "_regex_run"
                 },
                 "named": true,
                 "value": "regex_digits"
@@ -8215,10 +8149,6 @@
                   "type": "SYMBOL",
                   "name": "_escape_sequence"
                 }
-              },
-              {
-                "type": "SYMBOL",
-                "name": "line_continuation"
               }
             ]
           }
@@ -8241,16 +8171,7 @@
                 "type": "ALIAS",
                 "content": {
                   "type": "SYMBOL",
-                  "name": "_regex_raw"
-                },
-                "named": true,
-                "value": "regex_text"
-              },
-              {
-                "type": "ALIAS",
-                "content": {
-                  "type": "SYMBOL",
-                  "name": "_regex_text"
+                  "name": "_regex_run"
                 },
                 "named": true,
                 "value": "regex_text"
@@ -8262,10 +8183,6 @@
                   "type": "SYMBOL",
                   "name": "_escape_sequence"
                 }
-              },
-              {
-                "type": "SYMBOL",
-                "name": "line_continuation"
               }
             ]
           }

@@ -277,7 +277,7 @@ BEGIN {print "\001\x01\q"}
               (escape_sequence))))))))
 
 ==================
-Literal continuations preserve text and split numeric escapes
+Literal continuations separate text and stay inside the digits they split
 ==================
 BEGIN {print "a\
 b\1\
@@ -297,9 +297,8 @@ b\1\
               (string_content)
               (escape_sequence
                 introducer: (escape_introducer)
-                fragment: (escape_fragment)
-                (line_continuation)
-                fragment: (escape_fragment)))))))))
+                digits: (escape_digits
+                  (line_continuation))))))))))
 
 ==================
 Localized string requires adjacency

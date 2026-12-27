@@ -22,8 +22,6 @@
   (directive_text)
 ] @string
 
-(line_continuation) @punctuation.special
-
 [
   "BEGIN"
   "END"
@@ -297,5 +295,6 @@
     !introducer)
   (escape_introducer)
   (escape_digits)
-  (escape_fragment)
 ] @string.escape
+
+(line_continuation) @punctuation.special
