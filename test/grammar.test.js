@@ -1,8 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import AWK from "@konomanoasa/tree-sitter-awk";
-import Parser from "tree-sitter";
-import { edited, parse } from "./support/parser.js";
+import { clean, createParser, edited, parse } from "./support/parser.js";
+
+test("awk: CR is layout outside literals and remains string and comment content", () => {
+  clean("BEGIN {\rprint 1}\r\n");
+  assert.match(clean('BEGIN {print "a\rb"}'), /string_content/);
+  clean("#a\rb\nBEGIN {}");
+  for (const blank of ["\f", "\v"])
+    assert.equal(parse(`BEGIN {${blank}print 1}`).status, 1);
+});
 
 test("awk: removing a backslash repairs forbidden raw controls in literals", () => {
   const rejected = [
@@ -254,8 +260,7 @@ test("awk: repairs before literals opened during recovery restore fresh CSTs", (
 });
 
 test("numeric leaves partition the first literal at dialect-specific boundaries", () => {
-  const parser = new Parser();
-  parser.setLanguage(AWK);
+  const parser = createParser();
   const spellings = {
     "0x4489": ["0x", "4489"],
     "0X1.FP-02": ["0X", "1", ".", "F", "P", "-", "02"],
@@ -285,8 +290,7 @@ test("numeric leaves partition the first literal at dialect-specific boundaries"
 });
 
 test("comparison fields belong to the outer expression after a typed regexp match", () => {
-  const parser = new Parser();
-  parser.setLanguage(AWK);
+  const parser = createParser();
   for (const source of [
     "x in a !~ @/r/ < b",
     "{ print x in a !~ @/r/ < b > file }",

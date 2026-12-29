@@ -10,6 +10,8 @@
 [Tree-sitter](https://tree-sitter.github.io/tree-sitter/) grammar for
 GNU Awk 5.4.2.
 
+This grammar was written from scratch.
+
 ## Installation
 
 ```sh

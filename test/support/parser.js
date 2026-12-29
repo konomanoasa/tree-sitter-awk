@@ -2,34 +2,16 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, before } from "node:test";
-import { createTreeSitter, grammars, root } from "../../scripts/tree-sitter.js";
+import Parser from "tree-sitter";
+import language from "../../bindings/node/index.js";
+import { buildParser, createTreeSitter } from "../../scripts/tree-sitter.js";
+import { parseCst, sourceEndPoint } from "./cst.js";
 
-const commandTimeoutMs = 60_000;
-const cstOutputLimitBytes = 16 * 1024 * 1024;
-const summaryTimeoutMicros = 10_000_000;
-const recoveryMarker = /^[0-9: \t-]+•/m;
-const grammar = grammars[0];
-
-let runtime;
-let nativeLibrary;
-let sequence = 0;
-
-before(() => {
-  runtime = createTreeSitter();
-  nativeLibrary = join(
-    runtime.directory,
-    process.platform === "win32" ? "parser.dll" : "parser",
-  );
-  const result = runtime.run(
-    ["build", join(root, grammar.path), "--output", nativeLibrary],
-    {
-      timeout: commandTimeoutMs,
-    },
-  );
-  assert.ifError(result.error);
-  assert.equal(result.status, 0, result.stdout + result.stderr);
-});
-after(() => runtime?.close());
+export function createParser() {
+  const parser = new Parser();
+  parser.setLanguage(language);
+  return parser;
+}
 
 export function applyEdits(source, edits) {
   let bytes = Buffer.from(source);
@@ -58,84 +40,99 @@ export function applyEdits(source, edits) {
   return bytes;
 }
 
-function sourceEndPoint(source) {
-  const bytes = Buffer.from(source);
-  let row = 0;
-  for (const byte of bytes) if (byte === 0x0a) row++;
-  return `${row}:${bytes.length - bytes.lastIndexOf(0x0a) - 1}`;
+function formatEdit({ byte, deleteBytes, insert }) {
+  return `${byte} ${deleteBytes} ${insert}`;
 }
 
-function parseCst(stdout, source, status) {
+let runner;
+let library;
+
+before(() => {
+  runner = createTreeSitter();
+  library = buildParser(runner);
+});
+after(() => runner?.close());
+
+export { library as nativeLibrary, runner as runtime };
+
+const commandTimeoutMs = 60_000;
+const cstOutputLimitBytes = 16 * 1024 * 1024;
+
+function runParserCommand(args, options = {}) {
+  const result = runner.run(args, {
+    timeout: commandTimeoutMs,
+    ...options,
+  });
+  assert.ifError(result.error);
+  assert.equal(result.signal, null);
   assert.ok(
-    status === 0 || status === 1,
-    `parser exited with status ${status}\n${stdout}`,
+    result.status === 0 || result.status === 1,
+    (result.stdout ?? "") + result.stderr,
   );
-  const tree = stdout
-    .split("\n")
-    .filter((line) => /^[0-9]+:[0-9]+ +- +/.test(line))
-    .join("\n");
-  const root = /^[0-9]+:[0-9]+ +- +([0-9]+:[0-9]+) +•?([^ \n]+)/.exec(tree);
-  assert.ok(root, "parser produced no CST root");
-  assert.equal(
-    root[1],
-    sourceEndPoint(source),
-    "root must reach the edited source end",
-  );
-  if (status === 0) assert.equal(root[2], "program", tree);
-  return tree;
+  return result;
 }
 
-function writeSource(source) {
-  const path = join(runtime.directory, `${sequence++}.awk`);
+let sourceSequence = 0;
+
+export function writeSource(source) {
+  const path = join(runner.directory, `${sourceSequence++}.awk`);
   writeFileSync(path, source);
   return path;
 }
 
-export function parse(source, edits = []) {
-  const path = writeSource(source);
-  const arguments_ = [
-    "parse",
-    "--lib-path",
-    nativeLibrary,
-    "--lang-name",
-    grammar.name,
-    "--cst",
+export const nestedPrograms = {
+  blocks: (n) => `BEGIN ${"{".repeat(n)}print x;${"}".repeat(n)}\n`,
+  parentheses: (n) => `BEGIN {print ${"(".repeat(n)}x${")".repeat(n)}}\n`,
+  calls: (n) => `BEGIN {print ${"f(".repeat(n)}x${")".repeat(n)}}\n`,
+  subscripts: (n) => `BEGIN {print ${"a[".repeat(n)}x${"]".repeat(n)}}\n`,
+  fields: (n) => `BEGIN {print ${"$(".repeat(n)}x${")".repeat(n)}}\n`,
+  "regexp groups": (n) => `/${"(".repeat(n)}x${")".repeat(n)}/\n`,
+  "getline targets": (n) => `{${"getline $(".repeat(n)}x${")".repeat(n)}}\n`,
+  "getline sources": (n) => `{${"getline x < (".repeat(n)}x${")".repeat(n)}}\n`,
+  "multidimensional arrays": (n) => `BEGIN {print a${"[1]".repeat(n)}[x]}\n`,
+};
+
+export function sourcePreservationCases() {
+  const depth = 160;
+  const name = `n${"a".repeat(4096)}`;
+  const parameters = Array.from({ length: 1025 }, (_, i) => `p${i}`).join(",");
+  return [
+    {
+      name: "nested expressions",
+      source: `BEGIN {print ${"(".repeat(depth)}1${")".repeat(depth)}}`,
+    },
+    {
+      name: "nested regexp groups",
+      source: `/${"(".repeat(depth)}a${")".repeat(depth)}/`,
+    },
+    {
+      name: "long namespace function and parameter names",
+      source: `@namespace "${name}"\nfunction ${name}(${parameters},systime) {return systime}`,
+    },
+    {
+      name: "continued regexp escapes",
+      source: `/a\\x2${"\\\n".repeat(2048)}b/`,
+    },
   ];
-  if (edits.length)
-    arguments_.push(
-      "--edits",
-      ...edits.map(
-        ({ byte, deleteBytes, insert }) => `${byte} ${deleteBytes} ${insert}`,
-      ),
-      "--",
-    );
-  arguments_.push(path);
-  const result = runtime.run(arguments_, {
-    timeout: commandTimeoutMs,
+}
+
+const summaryTimeoutMicros = 10_000_000;
+
+function runParse(source, edits, flags, options = {}) {
+  const path = writeSource(source);
+  const args = ["parse", "--lib-path", library, "--lang-name", "awk", ...flags];
+  if (edits.length) args.push("--edits", ...edits.map(formatEdit), "--");
+  args.push(path);
+  return runParserCommand(args, options);
+}
+
+export function parse(source, edits = []) {
+  const bytes = applyEdits(source, edits);
+  const result = runParse(source, edits, ["--cst"], {
     maxBuffer: cstOutputLimitBytes,
   });
-  assert.ifError(result.error);
-  assert.equal(result.signal, null);
-  const tree = parseCst(
-    result.stdout,
-    applyEdits(source, edits),
-    result.status,
-  );
+  const tree = parseCst(result.stdout, bytes, result.status);
   return { ...result, tree, output: result.stdout + result.stderr };
-}
-
-export function clean(source) {
-  const result = parse(source);
-  assert.equal(result.status, 0, result.output);
-  assert.doesNotMatch(result.tree, recoveryMarker, result.tree);
-  return result.tree;
-}
-
-export function edited(initial, final, edits) {
-  assert.deepEqual(applyEdits(initial, edits), Buffer.from(final));
-  const result = parse(initial, edits);
-  assert.equal(result.status, 0, result.output);
-  assert.equal(result.tree, clean(final));
 }
 
 export function parseSummary(
@@ -143,33 +140,11 @@ export function parseSummary(
   edits = [],
   { timeoutMicros = summaryTimeoutMicros, completionOnly = false } = {},
 ) {
-  const path = writeSource(source);
-  const arguments_ = [
-    "parse",
-    "--lib-path",
-    nativeLibrary,
-    "--lang-name",
-    grammar.name,
+  const result = runParse(source, edits, [
     "--quiet",
     "--json-summary",
     ...(completionOnly ? [] : ["--timeout", String(timeoutMicros)]),
-  ];
-  if (edits.length) {
-    arguments_.push(
-      "--edits",
-      ...edits.map(
-        ({ byte, deleteBytes, insert }) => `${byte} ${deleteBytes} ${insert}`,
-      ),
-      "--",
-    );
-  }
-  arguments_.push(path);
-  const result = runtime.run(arguments_, { timeout: commandTimeoutMs });
-  assert.ifError(result.error);
-  assert.ok(
-    result.status === 0 || result.status === 1,
-    result.stdout + result.stderr,
-  );
+  ]);
   const start = result.stdout.indexOf("{\n");
   assert.notEqual(start, -1, result.stdout + result.stderr);
   const { parse_summaries: summaries } = JSON.parse(result.stdout.slice(start));
@@ -186,4 +161,16 @@ export function parseSummary(
   return summary;
 }
 
-export { nativeLibrary, runtime, writeSource };
+export function clean(source) {
+  const result = parse(source);
+  assert.equal(result.status, 0, result.output);
+  assert.doesNotMatch(result.tree, /^[0-9: \t-]+•/m, result.tree);
+  return result.tree;
+}
+
+export function edited(initial, final, edits) {
+  assert.deepEqual(applyEdits(initial, edits), Buffer.from(final));
+  const result = parse(initial, edits);
+  assert.equal(result.status, 0, result.output);
+  assert.equal(result.tree, clean(final));
+}

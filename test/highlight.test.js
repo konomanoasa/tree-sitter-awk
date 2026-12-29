@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempDisposableSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { grammars, root } from "../scripts/tree-sitter.js";
@@ -217,39 +216,33 @@ test("awk: directive quotes translation marker and escapes keep their own captur
 });
 
 test("the CLI validates capture names and renders the action keywords and braces", () => {
-  using scratch = mkdtempDisposableSync(join(tmpdir(), "awk-highlight-"));
-  const captures = join(scratch.path, "captures.txt");
-  const config = join(scratch.path, "config.json");
+  const captures = join(runtime.directory, "captures.txt");
   const { valid_captures } = JSON.parse(
     readFileSync(join(root, ".tsqueryrc.json"), "utf8"),
   );
   const names = Object.keys(valid_captures.highlights);
   writeFileSync(captures, `${names.join("\n")}\n`);
   const firstThemeColor = 17;
-  writeFileSync(
-    config,
-    JSON.stringify({
-      "parser-directories": [scratch.path],
-      theme: Object.fromEntries(
-        names.map((name, index) => [name, index + firstThemeColor]),
-      ),
-    }),
+  const config = JSON.parse(readFileSync(runtime.configPath, "utf8"));
+  config.theme = Object.fromEntries(
+    names.map((name, index) => [name, index + firstThemeColor]),
   );
+  writeFileSync(runtime.configPath, JSON.stringify(config));
   const result = runtime.run(
     [
       "highlight",
       "--check",
-      "--grammar-path",
-      ".",
       "--captures-path",
       captures,
       "--config-path",
-      config,
+      runtime.configPath,
       "--html",
       "--layout",
       "fragment",
       "--style",
       "classes",
+      "--scope",
+      grammar.scope,
     ],
     {
       input: "BEGIN { print 1 }\n",
