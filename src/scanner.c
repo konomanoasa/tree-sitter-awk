@@ -121,7 +121,7 @@ static void skip_continuations(Reader *reader) {
 }
 
 static bool ascii_in(int32_t value, const char *set) {
-  return value > 0 && value < 128 && strchr(set, value);
+  return value > 0 && value < 128 && memchr(set, value, strlen(set));
 }
 
 static int digit(int32_t value, unsigned base) {
@@ -227,10 +227,11 @@ static Character decode(Reader *reader) {
     result.value = NO_CHARACTER;
   } else if (ascii_in(code, "01234567xu")) {
     numeric_escape(reader, &result, code, start);
-  } else if (ascii_in(code, controls)) {
-    result.value = "\a\b\f\n\r\t\v"[strchr(controls, code) - controls];
-  } else if (!ascii_in(code, "89")) {
-    result.quoted = true;
+  } else {
+    const char *control =
+      code < 128 ? memchr(controls, code, sizeof(controls) - 1) : NULL;
+    if (control) result.value = "\a\b\f\n\r\t\v"[control - controls];
+    else if (!ascii_in(code, "89")) result.quoted = true;
   }
   return result;
 }
