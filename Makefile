@@ -1,5 +1,5 @@
 NAME := tree-sitter-awk
-VERSION := 0.21.1
+VERSION := 0.21.2
 DESCRIPTION := Tree-sitter grammar for GNU Awk.
 HOMEPAGE_URL := https://github.com/konomanoasa/tree-sitter-awk
 
